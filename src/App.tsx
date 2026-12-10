@@ -1,146 +1,66 @@
 import { useState } from 'react'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import cloudflareLogo from './assets/cloudflare.svg'
-import heroImg from './assets/hero.png'
-import './App.css'
+import { CATEGORIES, PRODUCTS, formatPrice, type Category } from '../shared/products.ts'
+import { CartDialog } from './CartDialog.tsx'
+import { ToyArt } from './ToyArt.tsx'
+import { useCart } from './useCart.ts'
 
 function App() {
-  const [count, setCount] = useState(0)
-  const [name, setName] = useState('unknown')
+  const cart = useCart()
+  const [cartOpen, setCartOpen] = useState(false)
+  const [category, setCategory] = useState<Category | 'Все'>('Все')
+
+  const visible = PRODUCTS.filter((product) => category === 'Все' || product.category === category)
 
   return (
     <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started with Cloudflare</h1>
-          <p>
-            Edit <code>src/App.tsx</code> or <code>worker/index.ts</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <ul style={{ display: 'flex', gap: '1rem', listStyle: 'none', padding: 0 }}>
-          <li>
-            <button
-              className="counter"
-              onClick={() => setCount((count) => count + 1)}
-            >
-              Count is {count}
+      <header>
+        <a className="logo" href="/">
+          🎄 Ёлочная лавка
+        </a>
+        <button type="button" className="cart-button" onClick={() => setCartOpen(true)}>
+          Корзина <span className="badge">{cart.count}</span>
+        </button>
+      </header>
+
+      <section className="hero">
+        <h1>Новогодние игрушки</h1>
+        <p>Шары, фигурки и гирлянды, чтобы ёлка получилась как в детстве.</p>
+      </section>
+
+      <main>
+        <div className="filters" role="group" aria-label="Категории">
+          {(['Все', ...CATEGORIES] as const).map((name) => (
+            <button key={name} type="button" aria-pressed={category === name} onClick={() => setCategory(name)}>
+              {name}
             </button>
-          </li>
-          <li>
-          <button
-            className="counter"
-            onClick={() => {
-              fetch('/api/')
-                .then((res) => res.json())
-                .then((data) => setName(data.name))
-            }}
-            aria-label='get name'
-          >
-            Name from API is: {name}
-          </button>
-          </li>
+          ))}
+        </div>
+
+        <ul className="grid">
+          {visible.map((product) => {
+            const qty = cart.cart[product.id] ?? 0
+            return (
+              <li key={product.id} className="card">
+                <div className="picture">
+                  <ToyArt shape={product.shape} colors={product.colors} />
+                </div>
+                <h2>{product.name}</h2>
+                <p>{product.description}</p>
+                <div className="buy">
+                  <strong>{formatPrice(product.price)}</strong>
+                  <button type="button" className="primary" onClick={() => cart.setQty(product.id, qty + 1)}>
+                    {qty ? `В корзине: ${qty}` : 'В корзину'}
+                  </button>
+                </div>
+              </li>
+            )
+          })}
         </ul>
+      </main>
 
+      <footer>Оплата при получении · С наступающим!</footer>
 
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-            <li>
-              <a href="https://workers.cloudflare.com/" target="_blank">
-                <img className="button-icon" src={cloudflareLogo} alt="" />
-                Workers Docs
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
+      <CartDialog cart={cart} open={cartOpen} onClose={() => setCartOpen(false)} />
     </>
   )
 }
