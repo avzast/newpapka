@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import type { ToyShape } from '../shared/products.ts'
 
 const GOLD = '#e0a526'
@@ -13,13 +13,14 @@ function Cap({ y }: { y: number }) {
   )
 }
 
-function draw(shape: ToyShape, a: string, b: string): ReactNode {
+/** a и b — цвета игрушки, shade — объёмная заливка основным цветом. */
+function draw(shape: ToyShape, a: string, b: string, shade: string): ReactNode {
   switch (shape) {
     case 'ball':
       return (
         <>
           <Cap y={22} />
-          <circle cx="60" cy="70" r="40" fill={a} />
+          <circle cx="60" cy="70" r="40" fill={shade} />
           <path d="M34 62a28 28 0 0 1 20-20" fill="none" stroke="#fff" strokeWidth="7" strokeLinecap="round" opacity=".55" />
           <circle cx="68" cy="80" r="5" fill={b} />
         </>
@@ -28,7 +29,7 @@ function draw(shape: ToyShape, a: string, b: string): ReactNode {
       return (
         <>
           <Cap y={22} />
-          <circle cx="60" cy="70" r="40" fill={a} />
+          <circle cx="60" cy="70" r="40" fill={shade} />
           <path d="M23 56q37 14 74 0M23 84q37 14 74 0" fill="none" stroke={b} strokeWidth="5" />
           <path d="M24 70l9-7 9 7 9-7 9 7 9-7 9 7 9-7 9 7" fill="none" stroke={b} strokeWidth="3" />
         </>
@@ -36,15 +37,15 @@ function draw(shape: ToyShape, a: string, b: string): ReactNode {
     case 'star':
       return (
         <>
-          <path d="M60 10l14 33 36 3-27 24 8 35-31-19-31 19 8-35-27-24 36-3z" fill={a} stroke={b} strokeWidth="4" strokeLinejoin="round" />
+          <path d="M60 10l14 33 36 3-27 24 8 35-31-19-31 19 8-35-27-24 36-3z" fill={shade} stroke={b} strokeWidth="4" strokeLinejoin="round" />
           <circle cx="60" cy="62" r="9" fill="#fff" opacity=".6" />
         </>
       )
     case 'spire':
       return (
         <>
-          <path d="M60 6l8 46H52z" fill={a} />
-          <circle cx="60" cy="68" r="22" fill={a} />
+          <path d="M60 6l8 46H52z" fill={shade} />
+          <circle cx="60" cy="68" r="22" fill={shade} />
           <path d="M39 68h42" stroke={b} strokeWidth="6" />
           <circle cx="60" cy="96" r="10" fill={b} />
           <rect x="52" y="104" width="16" height="12" rx="2" fill={a} />
@@ -54,7 +55,7 @@ function draw(shape: ToyShape, a: string, b: string): ReactNode {
       return (
         <>
           <circle cx="60" cy="98" r="9" fill={a} />
-          <path d="M60 26c-24 0-24 28-27 46-1 9-9 14-11 22h76c-2-8-10-13-11-22-3-18-3-46-27-46z" fill={a} />
+          <path d="M60 26c-24 0-24 28-27 46-1 9-9 14-11 22h76c-2-8-10-13-11-22-3-18-3-46-27-46z" fill={shade} />
           <path d="M60 26L40 14v22zM60 26l20-12v22z" fill={b} />
           <circle cx="60" cy="26" r="7" fill={b} />
         </>
@@ -78,7 +79,7 @@ function draw(shape: ToyShape, a: string, b: string): ReactNode {
       return (
         <>
           <Cap y={14} />
-          <rect x="30" y="56" width="60" height="52" rx="3" fill={a} />
+          <rect x="30" y="56" width="60" height="52" rx="3" fill={shade} />
           <path d="M18 62L60 24l42 38z" fill={b} stroke="#c9d6e6" strokeWidth="3" strokeLinejoin="round" />
           <rect x="40" y="70" width="18" height="16" rx="2" fill="#ffd76a" />
           <path d="M64 108V80a8 8 0 0 1 16 0v28z" fill="#6d3b1c" />
@@ -96,7 +97,7 @@ function draw(shape: ToyShape, a: string, b: string): ReactNode {
       return (
         <>
           <rect x="52" y="96" width="16" height="16" fill="#7a4a24" />
-          <path d="M60 16l28 36H74l24 30H80l24 20H16l24-20H22l24-30H32z" fill={a} />
+          <path d="M60 16l28 36H74l24 30H80l24 20H16l24-20H22l24-30H32z" fill={shade} />
           <circle cx="60" cy="16" r="8" fill={b} />
           <circle cx="50" cy="52" r="4" fill="#c8203a" />
           <circle cx="72" cy="70" r="4" fill={b} />
@@ -107,7 +108,7 @@ function draw(shape: ToyShape, a: string, b: string): ReactNode {
     case 'garland':
       return (
         <>
-          <path d="M6 34q27 34 54 8t54 8M6 78q27 34 54 8t54 8" fill="none" stroke="#1f4a36" strokeWidth="3" />
+          <path d="M6 34q27 34 54 8t54 8M6 78q27 34 54 8t54 8" fill="none" stroke="var(--wire)" strokeWidth="3" />
           {[
             [20, 50],
             [40, 54],
@@ -131,9 +132,19 @@ function draw(shape: ToyShape, a: string, b: string): ReactNode {
 }
 
 export function ToyArt({ shape, colors }: { shape: ToyShape; colors: [string, string] }) {
+  const id = useId()
+  const [a, b] = colors
+
   return (
     <svg className="toy" viewBox="0 0 120 120" aria-hidden="true">
-      {draw(shape, colors[0], colors[1])}
+      <defs>
+        <radialGradient id={id} cx="35%" cy="30%" r="75%">
+          <stop offset="0" style={{ stopColor: `color-mix(in srgb, ${a}, white 38%)` }} />
+          <stop offset="0.5" style={{ stopColor: a }} />
+          <stop offset="1" style={{ stopColor: `color-mix(in srgb, ${a}, black 32%)` }} />
+        </radialGradient>
+      </defs>
+      {draw(shape, a, b, `url(#${id})`)}
     </svg>
   )
 }

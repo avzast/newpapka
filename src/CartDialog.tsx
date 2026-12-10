@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { formatPrice } from '../shared/products.ts'
 import { ToyArt } from './ToyArt.tsx'
+import { Icon, Stepper } from './ui.tsx'
 import type { useCart } from './useCart.ts'
 
 type Props = {
@@ -54,16 +55,29 @@ export function CartDialog({ cart, open, onClose }: Props) {
   }
 
   return (
-    <dialog ref={ref} className="cart" onClose={close} aria-label="Корзина">
+    <dialog
+      ref={ref}
+      className="cart"
+      onClose={close}
+      onClick={(event) => {
+        // Клик мимо панели приходит на сам dialog.
+        if (event.target === ref.current) close()
+      }}
+      aria-label="Корзина"
+    >
+      <div className="cart-body">
       <div className="cart-head">
         <h2>{orderId ? 'Заказ принят' : 'Корзина'}</h2>
         <button type="button" className="icon-button" onClick={close} aria-label="Закрыть">
-          ✕
+          <Icon name="close" />
         </button>
       </div>
 
       {orderId ? (
         <div className="done">
+          <span className="done-mark">
+            <Icon name="check" />
+          </span>
           <p>
             Номер вашего заказа: <strong>№ {orderId}</strong>
           </p>
@@ -79,26 +93,20 @@ export function CartDialog({ cart, open, onClose }: Props) {
           <ul className="lines">
             {cart.lines.map(({ product, qty }) => (
               <li key={product.id}>
-                <ToyArt shape={product.shape} colors={product.colors} />
+                <div className="thumb">
+                  <ToyArt shape={product.shape} colors={product.colors} />
+                </div>
                 <div className="line-info">
                   <span>{product.name}</span>
-                  <small>{formatPrice(product.price * qty)}</small>
+                  <strong>{formatPrice(product.price * qty)}</strong>
                 </div>
-                <div className="qty">
-                  <button type="button" onClick={() => cart.setQty(product.id, qty - 1)} aria-label={`Убрать одну: ${product.name}`}>
-                    −
-                  </button>
-                  <span>{qty}</span>
-                  <button type="button" onClick={() => cart.setQty(product.id, qty + 1)} aria-label={`Добавить одну: ${product.name}`}>
-                    +
-                  </button>
-                </div>
+                <Stepper qty={qty} name={product.name} onChange={(next) => cart.setQty(product.id, next)} />
               </li>
             ))}
           </ul>
 
           <p className="total">
-            Итого: <strong>{formatPrice(cart.total)}</strong>
+            <span>Итого</span> <strong>{formatPrice(cart.total)}</strong>
           </p>
 
           <form onSubmit={submit}>
@@ -108,7 +116,7 @@ export function CartDialog({ cart, open, onClose }: Props) {
             </label>
             <label>
               Телефон
-              <input name="phone" type="tel" required maxLength={30} autoComplete="tel" />
+              <input name="phone" type="tel" inputMode="tel" placeholder="+7 900 000-00-00" required maxLength={30} autoComplete="tel" />
             </label>
             <label>
               Адрес доставки
@@ -129,6 +137,7 @@ export function CartDialog({ cart, open, onClose }: Props) {
           </form>
         </>
       )}
+      </div>
     </dialog>
   )
 }
