@@ -1,7 +1,22 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
+import CheckCircleIcon from '@mui/icons-material/CheckCircle'
+import CloseIcon from '@mui/icons-material/Close'
+import Alert from '@mui/material/Alert'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import Divider from '@mui/material/Divider'
+import Drawer from '@mui/material/Drawer'
+import IconButton from '@mui/material/IconButton'
+import List from '@mui/material/List'
+import ListItem from '@mui/material/ListItem'
+import Stack from '@mui/material/Stack'
+import TextField from '@mui/material/TextField'
+import Typography from '@mui/material/Typography'
+import useMediaQuery from '@mui/material/useMediaQuery'
+import { useTheme } from '@mui/material/styles'
 import { formatPrice } from '../shared/products.ts'
 import { ToyArt } from './ToyArt.tsx'
-import { Icon, Stepper } from './ui.tsx'
+import { Stepper } from './ui.tsx'
 import type { useCart } from './useCart.ts'
 
 type Props = {
@@ -11,16 +26,11 @@ type Props = {
 }
 
 export function CartDialog({ cart, open, onClose }: Props) {
-  const ref = useRef<HTMLDialogElement>(null)
+  const theme = useTheme()
+  const desktop = useMediaQuery(theme.breakpoints.up('md'))
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const [orderId, setOrderId] = useState<number | null>(null)
-
-  useEffect(() => {
-    const dialog = ref.current!
-    if (open && !dialog.open) dialog.showModal()
-    if (!open && dialog.open) dialog.close()
-  }, [open])
 
   function close() {
     setOrderId(null)
@@ -55,89 +65,104 @@ export function CartDialog({ cart, open, onClose }: Props) {
   }
 
   return (
-    <dialog
-      ref={ref}
-      className="cart"
+    <Drawer
+      anchor={desktop ? 'right' : 'bottom'}
+      open={open}
       onClose={close}
-      onClick={(event) => {
-        // Клик мимо панели приходит на сам dialog.
-        if (event.target === ref.current) close()
+      slotProps={{
+        paper: {
+          'aria-label': 'Корзина',
+          sx: desktop
+            ? { backgroundImage: 'none', width: 440, m: 1.5, height: 'calc(100% - 24px)', borderRadius: '24px' }
+            : { backgroundImage: 'none', maxHeight: '92dvh', borderRadius: '28px 28px 0 0' },
+        },
       }}
-      aria-label="Корзина"
     >
-      <div className="cart-body">
-      <div className="cart-head">
-        <h2>{orderId ? 'Заказ принят' : 'Корзина'}</h2>
-        <button type="button" className="icon-button" onClick={close} aria-label="Закрыть">
-          <Icon name="close" />
-        </button>
-      </div>
+      <Box sx={{ p: 2.5, pb: 'calc(24px + env(safe-area-inset-bottom))' }}>
+        <Stack direction="row" sx={{ mb: 1, alignItems: 'center', justifyContent: 'space-between' }}>
+          <Typography variant="h5" component="h2" sx={{ fontWeight: 700 }}>
+            {orderId ? 'Заказ принят' : 'Корзина'}
+          </Typography>
+          <IconButton onClick={close} aria-label="Закрыть">
+            <CloseIcon />
+          </IconButton>
+        </Stack>
 
-      {orderId ? (
-        <div className="done">
-          <span className="done-mark">
-            <Icon name="check" />
-          </span>
-          <p>
-            Номер вашего заказа: <strong>№ {orderId}</strong>
-          </p>
-          <p>Мы позвоним, чтобы подтвердить доставку. Оплата при получении.</p>
-          <button type="button" className="primary" onClick={close}>
-            Вернуться к игрушкам
-          </button>
-        </div>
-      ) : cart.lines.length === 0 ? (
-        <p className="empty">Пока пусто. Добавьте что-нибудь на ёлку 🎄</p>
-      ) : (
-        <>
-          <ul className="lines">
-            {cart.lines.map(({ product, qty }) => (
-              <li key={product.id}>
-                <div className="thumb">
-                  <ToyArt shape={product.shape} colors={product.colors} />
-                </div>
-                <div className="line-info">
-                  <span>{product.name}</span>
-                  <strong>{formatPrice(product.price * qty)}</strong>
-                </div>
-                <Stepper qty={qty} name={product.name} onChange={(next) => cart.setQty(product.id, next)} />
-              </li>
-            ))}
-          </ul>
+        {orderId ? (
+          <Stack spacing={1.5} sx={{ py: 3, alignItems: 'center', textAlign: 'center' }}>
+            <CheckCircleIcon color="secondary" sx={{ fontSize: 64 }} />
+            <Typography>
+              Номер вашего заказа: <strong>№ {orderId}</strong>
+            </Typography>
+            <Typography color="text.secondary">Мы позвоним, чтобы подтвердить доставку. Оплата при получении.</Typography>
+            <Button variant="contained" size="large" onClick={close}>
+              Вернуться к игрушкам
+            </Button>
+          </Stack>
+        ) : cart.lines.length === 0 ? (
+          <Typography color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
+            Пока пусто. Добавьте что-нибудь на ёлку 🎄
+          </Typography>
+        ) : (
+          <>
+            <List disablePadding>
+              {cart.lines.map(({ product, qty }) => (
+                <ListItem key={product.id} disableGutters divider sx={{ gap: 1.5 }}>
+                  <Box sx={{ flex: 'none', width: 56, p: 0.5, borderRadius: '12px', bgcolor: 'action.hover' }}>
+                    <ToyArt shape={product.shape} colors={product.colors} />
+                  </Box>
+                  <Box sx={{ flex: 1, minWidth: 0 }}>
+                    <Typography variant="body2" sx={{ lineHeight: 1.3 }}>
+                      {product.name}
+                    </Typography>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
+                      {formatPrice(product.price * qty)}
+                    </Typography>
+                  </Box>
+                  <Box sx={{ flex: 'none' }}>
+                    <Stepper qty={qty} name={product.name} onChange={(next) => cart.setQty(product.id, next)} />
+                  </Box>
+                </ListItem>
+              ))}
+            </List>
 
-          <p className="total">
-            <span>Итого</span> <strong>{formatPrice(cart.total)}</strong>
-          </p>
+            <Stack direction="row" sx={{ py: 2, alignItems: 'baseline', justifyContent: 'space-between' }}>
+              <Typography>Итого</Typography>
+              <Typography variant="h5" component="strong" sx={{ fontWeight: 800 }}>
+                {formatPrice(cart.total)}
+              </Typography>
+            </Stack>
+            <Divider sx={{ mb: 2 }} />
 
-          <form onSubmit={submit}>
-            <label>
-              Имя
-              <input name="name" required minLength={2} maxLength={100} autoComplete="name" />
-            </label>
-            <label>
-              Телефон
-              <input name="phone" type="tel" inputMode="tel" placeholder="+7 900 000-00-00" required maxLength={30} autoComplete="tel" />
-            </label>
-            <label>
-              Адрес доставки
-              <input name="address" required minLength={5} maxLength={300} autoComplete="street-address" />
-            </label>
-            <label>
-              Комментарий
-              <textarea name="comment" rows={2} maxLength={500} />
-            </label>
-            {error && (
-              <p className="error" role="alert">
-                {error}
-              </p>
-            )}
-            <button type="submit" className="primary" disabled={sending}>
-              {sending ? 'Отправляем…' : 'Оформить заказ'}
-            </button>
-          </form>
-        </>
-      )}
-      </div>
-    </dialog>
+            <Stack component="form" spacing={2} onSubmit={submit}>
+              <TextField name="name" label="Имя" required fullWidth autoComplete="name" slotProps={{ htmlInput: { minLength: 2, maxLength: 100 } }} />
+              <TextField
+                name="phone"
+                label="Телефон"
+                type="tel"
+                required
+                fullWidth
+                placeholder="+7 900 000-00-00"
+                autoComplete="tel"
+                slotProps={{ htmlInput: { maxLength: 30, inputMode: 'tel' } }}
+              />
+              <TextField
+                name="address"
+                label="Адрес доставки"
+                required
+                fullWidth
+                autoComplete="street-address"
+                slotProps={{ htmlInput: { minLength: 5, maxLength: 300 } }}
+              />
+              <TextField name="comment" label="Комментарий" fullWidth multiline minRows={2} slotProps={{ htmlInput: { maxLength: 500 } }} />
+              {error && <Alert severity="error">{error}</Alert>}
+              <Button type="submit" variant="contained" size="large" disabled={sending}>
+                {sending ? 'Отправляем…' : 'Оформить заказ'}
+              </Button>
+            </Stack>
+          </>
+        )}
+      </Box>
+    </Drawer>
   )
 }

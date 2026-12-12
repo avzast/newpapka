@@ -108,7 +108,7 @@ function draw(shape: ToyShape, a: string, b: string, shade: string): ReactNode {
     case 'garland':
       return (
         <>
-          <path d="M6 34q27 34 54 8t54 8M6 78q27 34 54 8t54 8" fill="none" stroke="var(--wire)" strokeWidth="3" />
+          <path d="M6 34q27 34 54 8t54 8M6 78q27 34 54 8t54 8" fill="none" stroke="currentColor" strokeWidth="3" />
           {[
             [20, 50],
             [40, 54],
@@ -136,7 +136,7 @@ export function ToyArt({ shape, colors }: { shape: ToyShape; colors: [string, st
   const [a, b] = colors
 
   return (
-    <svg className="toy" viewBox="0 0 120 120" aria-hidden="true">
+    <svg viewBox="0 0 120 120" width="100%" height="100%" aria-hidden="true" style={{ display: "block", color: "var(--mui-palette-secondary-main)" }}>
       <defs>
         <radialGradient id={id} cx="35%" cy="30%" r="75%">
           <stop offset="0" style={{ stopColor: `color-mix(in srgb, ${a}, white 38%)` }} />
