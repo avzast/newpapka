@@ -1,21 +1,36 @@
-import { useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Moon, Plus, ShoppingBag, Sun, TreePine } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { CATEGORIES, PRODUCTS, formatPrice, type Category } from '../shared/products.ts'
-import { CartDialog } from './CartDialog.tsx'
 import { ToyArt } from './ToyArt.tsx'
 import { Stepper } from './ui.tsx'
 import { useCart } from './useCart.ts'
 import { useTheme } from './useTheme.ts'
 
+// Корзина подгружается отдельным файлом: на первом экране она не нужна.
+const loadCartDialog = () => import('./CartDialog.tsx').then((m) => ({ default: m.CartDialog }))
+const CartDialog = lazy(loadCartDialog)
+
 function App() {
   const cart = useCart()
   const { theme, toggle } = useTheme()
   const [cartOpen, setCartOpen] = useState(false)
+  const [cartReady, setCartReady] = useState(false)
   const [category, setCategory] = useState<Category | 'Все'>('Все')
+
+  useEffect(() => {
+    // После первой отрисовки, в свободное время, готовим корзину заранее.
+    const start = () => void loadCartDialog().then(() => setCartReady(true))
+    if ('requestIdleCallback' in window) {
+      const id = requestIdleCallback(start, { timeout: 3000 })
+      return () => cancelIdleCallback(id)
+    }
+    const id = setTimeout(start, 1500)
+    return () => clearTimeout(id)
+  }, [])
 
   const visible = PRODUCTS.filter((product) => category === 'Все' || product.category === category)
 
@@ -115,7 +130,11 @@ function App() {
         </Button>
       )}
 
-      <CartDialog cart={cart} open={cartOpen} onClose={() => setCartOpen(false)} />
+      {(cartReady || cartOpen) && (
+        <Suspense fallback={null}>
+          <CartDialog cart={cart} open={cartOpen} onClose={() => setCartOpen(false)} />
+        </Suspense>
+      )}
     </>
   )
 }
