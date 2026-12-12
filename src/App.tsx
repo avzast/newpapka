@@ -1,245 +1,154 @@
-import { useEffect, useState } from 'react'
-import AddIcon from '@mui/icons-material/Add'
-import ArrowForwardIcon from '@mui/icons-material/ArrowForward'
-import DarkModeOutlinedIcon from '@mui/icons-material/DarkModeOutlined'
-import LightModeOutlinedIcon from '@mui/icons-material/LightModeOutlined'
-import ShoppingBagOutlinedIcon from '@mui/icons-material/ShoppingBagOutlined'
-import AppBar from '@mui/material/AppBar'
-import Badge from '@mui/material/Badge'
-import Box from '@mui/material/Box'
-import Button from '@mui/material/Button'
-import Card from '@mui/material/Card'
-import CardActions from '@mui/material/CardActions'
-import CardContent from '@mui/material/CardContent'
-import Container from '@mui/material/Container'
-import Fab from '@mui/material/Fab'
-import IconButton from '@mui/material/IconButton'
-import Paper from '@mui/material/Paper'
-import Tab from '@mui/material/Tab'
-import Tabs from '@mui/material/Tabs'
-import Toolbar from '@mui/material/Toolbar'
-import Typography from '@mui/material/Typography'
-import { keyframes, useColorScheme } from '@mui/material/styles'
+import { useState, type CSSProperties } from 'react'
+import { ArrowRight, Moon, Plus, ShoppingBag, Sun } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { CATEGORIES, PRODUCTS, findProduct, formatPrice, type Category } from '../shared/products.ts'
 import { CartDialog } from './CartDialog.tsx'
 import { ToyArt } from './ToyArt.tsx'
 import { Stepper } from './ui.tsx'
 import { useCart } from './useCart.ts'
+import { useTheme } from './useTheme.ts'
 
 const HERO_TOYS = ['ball-ruby', 'star-top', 'ball-emerald'].map((id) => findProduct(id)!)
 
-const float = keyframes`
-  50% { transform: translateY(-8px) rotate(3deg); }
-`
+function tone(color: string) {
+  return { '--tone': color } as CSSProperties
+}
 
 function App() {
   const cart = useCart()
+  const { theme, toggle } = useTheme()
   const [cartOpen, setCartOpen] = useState(false)
   const [category, setCategory] = useState<Category | 'Все'>('Все')
-
-  const { mode, systemMode, setMode } = useColorScheme()
-  const scheme = (mode === 'system' ? systemMode : mode) ?? 'light'
-
-  useEffect(() => {
-    document
-      .querySelector('meta[name="theme-color"]')
-      ?.setAttribute('content', scheme === 'dark' ? '#0d1210' : '#f6f5f2')
-  }, [scheme])
 
   const visible = PRODUCTS.filter((product) => category === 'Все' || product.category === category)
 
   return (
     <>
-      <AppBar
-        position="sticky"
-        color="inherit"
-        elevation={0}
-        sx={{
-          bgcolor: 'color-mix(in srgb, var(--mui-palette-background-default) 82%, transparent)',
-          backdropFilter: 'blur(16px) saturate(1.5)',
-          borderBottom: 1,
-          borderColor: 'divider',
-        }}
-      >
-        <Container maxWidth="lg" disableGutters>
-          <Toolbar sx={{ gap: 0.5 }}>
-            <Box
-              aria-hidden="true"
-              sx={{
-                width: 26,
-                height: 26,
-                mr: 1,
-                borderRadius: '50%',
-                background: 'radial-gradient(circle at 32% 30%, #ff9aa6, #c62839 55%, #7d0f20)',
-              }}
-            />
-            <Typography component="a" href="/" variant="h6" sx={{ flexGrow: 1, color: 'inherit', textDecoration: 'none', fontWeight: 700 }}>
-              Ёлочная лавка
-            </Typography>
-            <IconButton
-              onClick={() => setMode(scheme === 'dark' ? 'light' : 'dark')}
-              aria-label={scheme === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему'}
-            >
-              {scheme === 'dark' ? <LightModeOutlinedIcon /> : <DarkModeOutlinedIcon />}
-            </IconButton>
-            <IconButton onClick={() => setCartOpen(true)} aria-label={`Корзина, товаров: ${cart.count}`}>
-              <Badge badgeContent={cart.count} color="primary">
-                <ShoppingBagOutlinedIcon />
-              </Badge>
-            </IconButton>
-          </Toolbar>
-        </Container>
-      </AppBar>
+      <header className="sticky top-0 z-40 border-b bg-background/80 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
+        <div className="mx-auto flex h-16 max-w-[1200px] items-center gap-1 px-4 sm:px-6">
+          <span
+            aria-hidden="true"
+            className="mr-2 size-6 rounded-full bg-[radial-gradient(circle_at_32%_30%,#ff9aa6,#c62839_55%,#7d0f20)]"
+          />
+          <a href="/" className="mr-auto text-lg font-bold tracking-tight">
+            Ёлочная лавка
+          </a>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={toggle}
+            aria-label={theme === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему'}
+          >
+            {theme === 'dark' ? <Sun /> : <Moon />}
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="relative"
+            onClick={() => setCartOpen(true)}
+            aria-label={`Корзина, товаров: ${cart.count}`}
+          >
+            <ShoppingBag />
+            {cart.count > 0 && <Badge className="absolute -top-0.5 -right-0.5 h-5 min-w-5 px-1">{cart.count}</Badge>}
+          </Button>
+        </div>
+      </header>
 
-      <Container maxWidth="lg" component="main" sx={{ pt: 2, pb: 4 }}>
-        <Paper
-          variant="outlined"
-          sx={{
-            display: 'grid',
-            gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
-            alignItems: 'center',
-            gap: 2,
-            mb: 3,
-            p: { xs: 3, md: 7 },
-            borderRadius: '28px',
-            overflow: 'hidden',
-            background:
-              'radial-gradient(120% 90% at 100% 0%, rgb(198 40 57 / 0.16), transparent 60%), radial-gradient(100% 90% at 0% 100%, rgb(31 154 106 / 0.2), transparent 60%), var(--mui-palette-background-paper)',
-          }}
-        >
-          <Box sx={{ order: { xs: 2, md: 1 } }}>
-            <Typography variant="overline" color="secondary" sx={{ fontWeight: 700, letterSpacing: '0.12em' }}>
-              Новый год 2027
-            </Typography>
-            <Typography variant="h1" sx={{ fontSize: { xs: '2.25rem', sm: '3rem', md: '3.75rem' }, my: 1.5, textWrap: 'balance' }}>
-              Ёлка, на которую{' '}
-              <Box component="em" sx={{ color: 'primary.main', fontStyle: 'normal' }}>
-                хочется смотреть
-              </Box>
-            </Typography>
-            <Typography color="text.secondary" sx={{ mb: 3 }}>
-              Шары, фигурки и гирлянды. Оплата при получении.
-            </Typography>
-            <Button variant="contained" size="large" href="#catalog" endIcon={<ArrowForwardIcon />} sx={{ px: 3 }}>
+      <main className="mx-auto max-w-[1200px] px-4 pt-4 pb-10 sm:px-6">
+        <section className="mb-8 grid items-center gap-4 overflow-hidden rounded-[28px] border bg-[radial-gradient(120%_90%_at_100%_0%,rgb(198_40_57/0.16),transparent_60%),radial-gradient(100%_90%_at_0%_100%,rgb(31_154_106/0.2),transparent_60%)] bg-card p-6 md:grid-cols-2 md:p-14">
+          <div className="order-2 md:order-1">
+            <p className="text-xs font-bold tracking-[0.12em] text-accent-foreground uppercase">Новый год 2027</p>
+            <h1 className="my-3 text-4xl leading-[1.05] font-extrabold tracking-tight text-balance sm:text-5xl md:text-6xl">
+              Ёлка, на которую <em className="text-primary not-italic">хочется смотреть</em>
+            </h1>
+            <p className="mb-6 text-muted-foreground">Шары, фигурки и гирлянды. Оплата при получении.</p>
+            <Button size="lg" nativeButton={false} render={<a href="#catalog" />}>
               Выбрать игрушки
+              <ArrowRight />
             </Button>
-          </Box>
-          <Box aria-hidden="true" sx={{ order: { xs: 1, md: 2 }, display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
+          </div>
+          <div aria-hidden="true" className="order-1 flex items-center justify-center md:order-2">
             {HERO_TOYS.map((toy, index) => (
-              <Box
+              <div
                 key={toy.id}
-                sx={{
-                  width: index === 1 ? '42%' : '34%',
-                  maxWidth: index === 1 ? 240 : 190,
-                  filter: 'drop-shadow(0 18px 18px rgb(0 0 0 / 0.18))',
-                  animation: `${float} 6s ease-in-out ${index * -2}s infinite`,
-                  '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
-                }}
+                className={`animate-float drop-shadow-[0_18px_18px_rgb(0_0_0/0.18)] motion-reduce:animate-none ${
+                  index === 1 ? 'w-[42%] max-w-60' : 'w-[34%] max-w-48'
+                }`}
+                style={{ animationDelay: `${index * -2}s` }}
               >
                 <ToyArt shape={toy.shape} colors={toy.colors} />
-              </Box>
+              </div>
             ))}
-          </Box>
-        </Paper>
+          </div>
+        </section>
 
-        <Box id="catalog" sx={{ scrollMarginTop: 80 }}>
-          <Tabs
-            value={category}
-            onChange={(_, value: Category | 'Все') => setCategory(value)}
-            variant="scrollable"
-            scrollButtons={false}
-            aria-label="Категории"
-            sx={{ mb: 2, borderBottom: 1, borderColor: 'divider' }}
-          >
-            {(['Все', ...CATEGORIES] as const).map((name) => (
-              <Tab key={name} value={name} label={name} />
-            ))}
+        <section id="catalog" aria-label="Каталог">
+          <Tabs value={category} onValueChange={(value) => setCategory(value as Category | 'Все')} className="mb-4">
+            <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0">
+              <TabsList className="h-auto w-max gap-2 bg-transparent p-0">
+                {(['Все', ...CATEGORIES] as const).map((name) => (
+                  <TabsTrigger
+                    key={name}
+                    value={name}
+                    className="h-11 flex-none rounded-full bg-secondary px-4 text-base data-active:bg-foreground data-active:text-background dark:data-active:border-transparent dark:data-active:bg-foreground dark:data-active:text-background"
+                  >
+                    {name}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </div>
           </Tabs>
 
-          <Box
-            component="ul"
-            sx={{
-              display: 'grid',
-              gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(3, minmax(0, 1fr))', md: 'repeat(4, minmax(0, 1fr))' },
-              gap: { xs: 1.5, md: 2.5 },
-              m: 0,
-              p: 0,
-              listStyle: 'none',
-            }}
-          >
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 md:gap-5">
             {visible.map((product) => {
               const qty = cart.cart[product.id] ?? 0
               return (
-                <Card key={product.id} component="li" variant="outlined" sx={{ display: 'flex', flexDirection: 'column', borderRadius: '20px' }}>
-                  <Box
-                    sx={{
-                      display: 'grid',
-                      placeItems: 'center',
-                      aspectRatio: '1',
-                      background: `radial-gradient(circle at 50% 40%, color-mix(in srgb, ${product.colors[0]} 28%, var(--mui-palette-background-paper)), color-mix(in srgb, ${product.colors[0]} 8%, var(--mui-palette-background-paper)) 75%)`,
-                    }}
+                <li key={product.id} className="flex">
+                  <Card className="w-full gap-0 overflow-hidden rounded-[20px] py-0">
+                  <div
+                    className="grid aspect-square place-items-center bg-[radial-gradient(circle_at_50%_40%,color-mix(in_srgb,var(--tone)_28%,var(--card)),color-mix(in_srgb,var(--tone)_8%,var(--card))_75%)]"
+                    style={tone(product.colors[0])}
                   >
-                    <Box sx={{ width: '76%', filter: 'drop-shadow(0 12px 12px rgb(0 0 0 / 0.18))' }}>
+                    <div className="w-[76%] drop-shadow-[0_12px_12px_rgb(0_0_0/0.18)]">
                       <ToyArt shape={product.shape} colors={product.colors} />
-                    </Box>
-                  </Box>
-                  <CardContent sx={{ flexGrow: 1, p: { xs: 1.5, md: 2 }, pb: '0 !important' }}>
-                    <Typography variant="h6" component="p" sx={{ fontWeight: 800, letterSpacing: '-0.02em' }}>
-                      {formatPrice(product.price)}
-                    </Typography>
-                    <Typography variant="subtitle2" component="h2" sx={{ lineHeight: 1.3 }}>
-                      {product.name}
-                    </Typography>
-                    <Typography
-                      variant="body2"
-                      color="text.secondary"
-                      sx={{ mt: 0.5, fontSize: { xs: '0.8rem', md: '0.875rem' }, display: '-webkit-box', overflow: 'hidden', WebkitBoxOrient: 'vertical', WebkitLineClamp: 2, lineClamp: 2 }}
-                    >
-                      {product.description}
-                    </Typography>
-                  </CardContent>
-                  <CardActions sx={{ p: { xs: 1.5, md: 2 } }}>
+                    </div>
+                  </div>
+                  <div className="flex flex-1 flex-col gap-1 p-3 md:p-4">
+                    <p className="text-xl font-extrabold tracking-tight">{formatPrice(product.price)}</p>
+                    <h2 className="text-sm leading-tight font-medium">{product.name}</h2>
+                    <p className="mb-2 line-clamp-2 flex-1 text-xs text-muted-foreground md:text-sm">{product.description}</p>
                     {qty ? (
-                      <Box sx={{ width: '100%' }}>
-                        <Stepper filled qty={qty} name={product.name} onChange={(next) => cart.setQty(product.id, next)} />
-                      </Box>
+                      <Stepper filled qty={qty} name={product.name} onChange={(next) => cart.setQty(product.id, next)} />
                     ) : (
-                      <Button fullWidth variant="outlined" color="inherit" startIcon={<AddIcon />} onClick={() => cart.setQty(product.id, 1)}>
-                        В корзину
+                      <Button variant="outline" size="lg" className="w-full" onClick={() => cart.setQty(product.id, 1)}>
+                        <Plus />В корзину
                       </Button>
                     )}
-                  </CardActions>
-                </Card>
+                  </div>
+                  </Card>
+                </li>
               )
             })}
-          </Box>
-        </Box>
-      </Container>
+          </ul>
+        </section>
+      </main>
 
-      <Box component="footer" sx={{ py: 3, pb: cart.count > 0 ? { xs: 12, md: 3 } : 3, borderTop: 1, borderColor: 'divider', textAlign: 'center' }}>
-        <Typography variant="body2" color="text.secondary">
-          Ёлочная лавка · Оплата при получении · С наступающим!
-        </Typography>
-      </Box>
+      <footer className={`border-t py-6 text-center text-sm text-muted-foreground ${cart.count > 0 ? 'pb-28 md:pb-6' : ''}`}>
+        Ёлочная лавка · Оплата при получении · С наступающим!
+      </footer>
 
       {cart.count > 0 && (
-        <Fab
-          variant="extended"
-          color="primary"
+        <Button
+          size="lg"
+          className="fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 h-14 justify-between px-6 shadow-lg md:hidden"
           onClick={() => setCartOpen(true)}
-          sx={{
-            display: { xs: 'flex', md: 'none' },
-            position: 'fixed',
-            left: 16,
-            right: 16,
-            bottom: 'calc(16px + env(safe-area-inset-bottom))',
-            justifyContent: 'space-between',
-            px: 3,
-          }}
         >
           <span>Корзина · {cart.count}</span>
           <strong>{formatPrice(cart.total)}</strong>
-        </Fab>
+        </Button>
       )}
 
       <CartDialog cart={cart} open={cartOpen} onClose={() => setCartOpen(false)} />

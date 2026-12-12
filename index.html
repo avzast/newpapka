@@ -6,21 +6,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#f6f5f2" />
     <title>Ёлочная лавка — новогодние игрушки</title>
-    <style>
-      html[data-mui-color-scheme='dark'] {
-        background: #0d1210;
-      }
-    </style>
     <script>
       // Тема выбирается до отрисовки, чтобы страница не мигала светлой.
-      // Ключ mui-mode тот же, что использует Material UI.
       ;(function () {
-        var mode
+        var saved
         try {
-          mode = localStorage.getItem('mui-mode')
+          saved = localStorage.getItem('theme')
         } catch (e) {}
-        var dark = mode === 'dark' || (mode !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
-        document.documentElement.setAttribute('data-mui-color-scheme', dark ? 'dark' : 'light')
+        var dark = saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches
+        document.documentElement.classList.toggle('dark', dark)
+        document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
       })()
     </script>
   </head>

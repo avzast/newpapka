@@ -1,23 +1,17 @@
 import { useState, type FormEvent } from 'react'
-import CheckCircleIcon from '@mui/icons-material/CheckCircle'
-import CloseIcon from '@mui/icons-material/Close'
-import Alert from '@mui/material/Alert'
-import Box from '@mui/material/Box'
-import Button from '@mui/material/Button'
-import Divider from '@mui/material/Divider'
-import Drawer from '@mui/material/Drawer'
-import IconButton from '@mui/material/IconButton'
-import List from '@mui/material/List'
-import ListItem from '@mui/material/ListItem'
-import Stack from '@mui/material/Stack'
-import TextField from '@mui/material/TextField'
-import Typography from '@mui/material/Typography'
-import useMediaQuery from '@mui/material/useMediaQuery'
-import { useTheme } from '@mui/material/styles'
+import { CircleCheck } from 'lucide-react'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Separator } from '@/components/ui/separator'
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { Textarea } from '@/components/ui/textarea'
 import { formatPrice } from '../shared/products.ts'
 import { ToyArt } from './ToyArt.tsx'
 import { Stepper } from './ui.tsx'
 import type { useCart } from './useCart.ts'
+import { useMediaQuery } from './useMediaQuery.ts'
 
 type Props = {
   cart: ReturnType<typeof useCart>
@@ -26,8 +20,7 @@ type Props = {
 }
 
 export function CartDialog({ cart, open, onClose }: Props) {
-  const theme = useTheme()
-  const desktop = useMediaQuery(theme.breakpoints.up('md'))
+  const desktop = useMediaQuery('(min-width: 768px)')
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const [orderId, setOrderId] = useState<number | null>(null)
@@ -65,104 +58,98 @@ export function CartDialog({ cart, open, onClose }: Props) {
   }
 
   return (
-    <Drawer
-      anchor={desktop ? 'right' : 'bottom'}
-      open={open}
-      onClose={close}
-      slotProps={{
-        paper: {
-          'aria-label': 'Корзина',
-          sx: desktop
-            ? { backgroundImage: 'none', width: 440, m: 1.5, height: 'calc(100% - 24px)', borderRadius: '24px' }
-            : { backgroundImage: 'none', maxHeight: '92dvh', borderRadius: '28px 28px 0 0' },
-        },
-      }}
-    >
-      <Box sx={{ p: 2.5, pb: 'calc(24px + env(safe-area-inset-bottom))' }}>
-        <Stack direction="row" sx={{ mb: 1, alignItems: 'center', justifyContent: 'space-between' }}>
-          <Typography variant="h5" component="h2" sx={{ fontWeight: 700 }}>
-            {orderId ? 'Заказ принят' : 'Корзина'}
-          </Typography>
-          <IconButton onClick={close} aria-label="Закрыть">
-            <CloseIcon />
-          </IconButton>
-        </Stack>
+    <Sheet open={open} onOpenChange={(next) => !next && close()}>
+      <SheetContent
+        side={desktop ? 'right' : 'bottom'}
+        className={
+          desktop
+            ? 'inset-y-3 right-3 h-auto rounded-3xl border data-[side=right]:sm:max-w-[440px]'
+            : 'max-h-[92dvh] rounded-t-[28px]'
+        }
+      >
+        <SheetHeader className="p-5 pb-0">
+          <SheetTitle className="text-2xl font-bold tracking-tight">{orderId ? 'Заказ принят' : 'Корзина'}</SheetTitle>
+        </SheetHeader>
 
-        {orderId ? (
-          <Stack spacing={1.5} sx={{ py: 3, alignItems: 'center', textAlign: 'center' }}>
-            <CheckCircleIcon color="secondary" sx={{ fontSize: 64 }} />
-            <Typography>
-              Номер вашего заказа: <strong>№ {orderId}</strong>
-            </Typography>
-            <Typography color="text.secondary">Мы позвоним, чтобы подтвердить доставку. Оплата при получении.</Typography>
-            <Button variant="contained" size="large" onClick={close}>
-              Вернуться к игрушкам
-            </Button>
-          </Stack>
-        ) : cart.lines.length === 0 ? (
-          <Typography color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
-            Пока пусто. Добавьте что-нибудь на ёлку 🎄
-          </Typography>
-        ) : (
-          <>
-            <List disablePadding>
-              {cart.lines.map(({ product, qty }) => (
-                <ListItem key={product.id} disableGutters divider sx={{ gap: 1.5 }}>
-                  <Box sx={{ flex: 'none', width: 56, p: 0.5, borderRadius: '12px', bgcolor: 'action.hover' }}>
-                    <ToyArt shape={product.shape} colors={product.colors} />
-                  </Box>
-                  <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Typography variant="body2" sx={{ lineHeight: 1.3 }}>
-                      {product.name}
-                    </Typography>
-                    <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
-                      {formatPrice(product.price * qty)}
-                    </Typography>
-                  </Box>
-                  <Box sx={{ flex: 'none' }}>
-                    <Stepper qty={qty} name={product.name} onChange={(next) => cart.setQty(product.id, next)} />
-                  </Box>
-                </ListItem>
-              ))}
-            </List>
-
-            <Stack direction="row" sx={{ py: 2, alignItems: 'baseline', justifyContent: 'space-between' }}>
-              <Typography>Итого</Typography>
-              <Typography variant="h5" component="strong" sx={{ fontWeight: 800 }}>
-                {formatPrice(cart.total)}
-              </Typography>
-            </Stack>
-            <Divider sx={{ mb: 2 }} />
-
-            <Stack component="form" spacing={2} onSubmit={submit}>
-              <TextField name="name" label="Имя" required fullWidth autoComplete="name" slotProps={{ htmlInput: { minLength: 2, maxLength: 100 } }} />
-              <TextField
-                name="phone"
-                label="Телефон"
-                type="tel"
-                required
-                fullWidth
-                placeholder="+7 900 000-00-00"
-                autoComplete="tel"
-                slotProps={{ htmlInput: { maxLength: 30, inputMode: 'tel' } }}
-              />
-              <TextField
-                name="address"
-                label="Адрес доставки"
-                required
-                fullWidth
-                autoComplete="street-address"
-                slotProps={{ htmlInput: { minLength: 5, maxLength: 300 } }}
-              />
-              <TextField name="comment" label="Комментарий" fullWidth multiline minRows={2} slotProps={{ htmlInput: { maxLength: 500 } }} />
-              {error && <Alert severity="error">{error}</Alert>}
-              <Button type="submit" variant="contained" size="large" disabled={sending}>
-                {sending ? 'Отправляем…' : 'Оформить заказ'}
+        <div className="overflow-y-auto px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+          {orderId ? (
+            <div className="flex flex-col items-center gap-3 py-6 text-center">
+              <CircleCheck className="size-16 text-accent-foreground" />
+              <p>
+                Номер вашего заказа: <strong>№ {orderId}</strong>
+              </p>
+              <p className="text-muted-foreground">Мы позвоним, чтобы подтвердить доставку. Оплата при получении.</p>
+              <Button size="lg" onClick={close}>
+                Вернуться к игрушкам
               </Button>
-            </Stack>
-          </>
-        )}
-      </Box>
-    </Drawer>
+            </div>
+          ) : cart.lines.length === 0 ? (
+            <p className="py-8 text-center text-muted-foreground">Пока пусто. Добавьте что-нибудь на ёлку 🎄</p>
+          ) : (
+            <>
+              <ul>
+                {cart.lines.map(({ product, qty }) => (
+                  <li key={product.id} className="flex items-center gap-3 border-b py-3">
+                    <div className="w-14 flex-none rounded-xl bg-muted p-1">
+                      <ToyArt shape={product.shape} colors={product.colors} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm leading-tight">{product.name}</p>
+                      <p className="text-sm font-extrabold">{formatPrice(product.price * qty)}</p>
+                    </div>
+                    <div className="flex-none">
+                      <Stepper qty={qty} name={product.name} onChange={(next) => cart.setQty(product.id, next)} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="flex items-baseline justify-between py-4">
+                <span>Итого</span>
+                <strong className="text-2xl font-extrabold tracking-tight">{formatPrice(cart.total)}</strong>
+              </div>
+              <Separator className="mb-4" />
+
+              <form className="grid gap-4" onSubmit={submit}>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="name">Имя</Label>
+                  <Input id="name" name="name" required minLength={2} maxLength={100} autoComplete="name" className="h-11 text-base" />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="phone">Телефон</Label>
+                  <Input
+                    id="phone"
+                    name="phone"
+                    type="tel"
+                    inputMode="tel"
+                    placeholder="+7 900 000-00-00"
+                    required
+                    maxLength={30}
+                    autoComplete="tel"
+                    className="h-11 text-base"
+                  />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="address">Адрес доставки</Label>
+                  <Input id="address" name="address" required minLength={5} maxLength={300} autoComplete="street-address" className="h-11 text-base" />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="comment">Комментарий</Label>
+                  <Textarea id="comment" name="comment" rows={2} maxLength={500} className="text-base" />
+                </div>
+                {error && (
+                  <Alert variant="destructive">
+                    <AlertDescription>{error}</AlertDescription>
+                  </Alert>
+                )}
+                <Button type="submit" size="lg" disabled={sending}>
+                  {sending ? 'Отправляем…' : 'Оформить заказ'}
+                </Button>
+              </form>
+            </>
+          )}
+        </div>
+      </SheetContent>
+    </Sheet>
   )
 }

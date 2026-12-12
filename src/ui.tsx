@@ -1,8 +1,6 @@
-import AddIcon from '@mui/icons-material/Add'
-import RemoveIcon from '@mui/icons-material/Remove'
-import IconButton from '@mui/material/IconButton'
-import Stack from '@mui/material/Stack'
-import Typography from '@mui/material/Typography'
+import { Minus, Plus } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 
 type StepperProps = {
   qty: number
@@ -13,26 +11,27 @@ type StepperProps = {
 }
 
 export function Stepper({ qty, name, onChange, filled }: StepperProps) {
+  const button = cn(
+    'size-11 hover:bg-black/10 dark:hover:bg-black/10',
+    filled ? 'text-primary-foreground hover:text-primary-foreground' : 'text-foreground',
+  )
+
   return (
-    <Stack
-      direction="row"
-      sx={{
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        borderRadius: 999,
-        bgcolor: filled ? 'primary.main' : 'action.selected',
-        color: filled ? 'primary.contrastText' : 'text.primary',
-      }}
+    <div
+      className={cn(
+        'flex items-center justify-between rounded-full',
+        filled ? 'bg-primary text-primary-foreground' : 'bg-secondary text-foreground',
+      )}
     >
-      <IconButton color="inherit" onClick={() => onChange(qty - 1)} aria-label={`Убрать одну: ${name}`}>
-        <RemoveIcon />
-      </IconButton>
-      <Typography component="span" sx={{ fontWeight: 700, minWidth: '2ch', textAlign: 'center' }} aria-live="polite">
+      <Button variant="ghost" size="icon" className={button} onClick={() => onChange(qty - 1)} aria-label={`Убрать одну: ${name}`}>
+        <Minus />
+      </Button>
+      <span className="min-w-[2ch] text-center font-bold tabular-nums" aria-live="polite">
         {qty}
-      </Typography>
-      <IconButton color="inherit" onClick={() => onChange(qty + 1)} aria-label={`Добавить одну: ${name}`}>
-        <AddIcon />
-      </IconButton>
-    </Stack>
+      </span>
+      <Button variant="ghost" size="icon" className={button} onClick={() => onChange(qty + 1)} aria-label={`Добавить одну: ${name}`}>
+        <Plus />
+      </Button>
+    </div>
   )
 }
