@@ -24,7 +24,7 @@ export function useTheme() {
     document.documentElement.style.colorScheme = theme
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute('content', theme === 'dark' ? '#0d1210' : '#f6f5f2')
+      ?.setAttribute('content', theme === 'dark' ? '#0a0a0a' : '#ffffff')
   }, [theme])
 
   useEffect(() => {

@@ -61,25 +61,21 @@ export function CartDialog({ cart, open, onClose }: Props) {
     <Sheet open={open} onOpenChange={(next) => !next && close()}>
       <SheetContent
         side={desktop ? 'right' : 'bottom'}
-        className={
-          desktop
-            ? 'inset-y-3 right-3 h-auto rounded-3xl border data-[side=right]:sm:max-w-[440px]'
-            : 'max-h-[92dvh] rounded-t-[28px]'
-        }
+        className={desktop ? 'data-[side=right]:sm:max-w-md' : 'max-h-[92dvh] rounded-t-xl'}
       >
-        <SheetHeader className="p-5 pb-0">
-          <SheetTitle className="text-2xl font-bold tracking-tight">{orderId ? 'Заказ принят' : 'Корзина'}</SheetTitle>
+        <SheetHeader>
+          <SheetTitle className="text-lg">{orderId ? 'Заказ принят' : 'Корзина'}</SheetTitle>
         </SheetHeader>
 
-        <div className="overflow-y-auto px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+        <div className="overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
           {orderId ? (
             <div className="flex flex-col items-center gap-3 py-6 text-center">
-              <CircleCheck className="size-16 text-accent-foreground" />
+              <CircleCheck className="size-12" />
               <p>
                 Номер вашего заказа: <strong>№ {orderId}</strong>
               </p>
               <p className="text-muted-foreground">Мы позвоним, чтобы подтвердить доставку. Оплата при получении.</p>
-              <Button size="lg" onClick={close}>
+              <Button size="lg" className="h-11" onClick={close}>
                 Вернуться к игрушкам
               </Button>
             </div>
@@ -90,14 +86,14 @@ export function CartDialog({ cart, open, onClose }: Props) {
               <ul>
                 {cart.lines.map(({ product, qty }) => (
                   <li key={product.id} className="flex items-center gap-3 border-b py-3">
-                    <div className="w-14 flex-none rounded-xl bg-muted p-1">
+                    <div className="w-14 flex-none rounded-lg bg-muted p-1">
                       <ToyArt shape={product.shape} colors={product.colors} />
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="text-sm leading-tight">{product.name}</p>
-                      <p className="text-sm font-extrabold">{formatPrice(product.price * qty)}</p>
+                      <p className="text-sm font-semibold">{formatPrice(product.price * qty)}</p>
                     </div>
-                    <div className="flex-none">
+                    <div className="w-28 flex-none">
                       <Stepper qty={qty} name={product.name} onChange={(next) => cart.setQty(product.id, next)} />
                     </div>
                   </li>
@@ -106,14 +102,14 @@ export function CartDialog({ cart, open, onClose }: Props) {
 
               <div className="flex items-baseline justify-between py-4">
                 <span>Итого</span>
-                <strong className="text-2xl font-extrabold tracking-tight">{formatPrice(cart.total)}</strong>
+                <strong className="text-xl font-semibold">{formatPrice(cart.total)}</strong>
               </div>
               <Separator className="mb-4" />
 
               <form className="grid gap-4" onSubmit={submit}>
                 <div className="grid gap-1.5">
                   <Label htmlFor="name">Имя</Label>
-                  <Input id="name" name="name" required minLength={2} maxLength={100} autoComplete="name" className="h-11 text-base" />
+                  <Input id="name" name="name" required minLength={2} maxLength={100} autoComplete="name" className="h-10" />
                 </div>
                 <div className="grid gap-1.5">
                   <Label htmlFor="phone">Телефон</Label>
@@ -126,23 +122,23 @@ export function CartDialog({ cart, open, onClose }: Props) {
                     required
                     maxLength={30}
                     autoComplete="tel"
-                    className="h-11 text-base"
+                    className="h-10"
                   />
                 </div>
                 <div className="grid gap-1.5">
                   <Label htmlFor="address">Адрес доставки</Label>
-                  <Input id="address" name="address" required minLength={5} maxLength={300} autoComplete="street-address" className="h-11 text-base" />
+                  <Input id="address" name="address" required minLength={5} maxLength={300} autoComplete="street-address" className="h-10" />
                 </div>
                 <div className="grid gap-1.5">
                   <Label htmlFor="comment">Комментарий</Label>
-                  <Textarea id="comment" name="comment" rows={2} maxLength={500} className="text-base" />
+                  <Textarea id="comment" name="comment" rows={2} maxLength={500} />
                 </div>
                 {error && (
                   <Alert variant="destructive">
                     <AlertDescription>{error}</AlertDescription>
                   </Alert>
                 )}
-                <Button type="submit" size="lg" disabled={sending}>
+                <Button type="submit" size="lg" className="h-11" disabled={sending}>
                   {sending ? 'Отправляем…' : 'Оформить заказ'}
                 </Button>
               </form>
