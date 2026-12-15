@@ -1,4 +1,5 @@
 import { validateOrder } from '../shared/order.ts'
+import { assistant } from './assistant.ts'
 
 function fail(status: number, error: string) {
   return Response.json({ error }, { status })
@@ -40,6 +41,10 @@ export default {
     if (pathname === '/api/orders') {
       if (request.method !== 'POST') return fail(405, 'Метод не поддерживается.')
       return createOrder(request, env)
+    }
+    if (pathname === '/api/assistant') {
+      if (request.method !== 'POST') return fail(405, 'Метод не поддерживается.')
+      return assistant(request, env)
     }
     return fail(404, 'Не найдено.')
   },

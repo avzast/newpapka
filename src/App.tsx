@@ -1,17 +1,19 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { ArrowRight, Gift, Moon, Plus, ShoppingBag, Sparkles, Sun, Truck, TreePine, Wallet } from 'lucide-react'
+import { ArrowRight, Bot, Gift, Moon, Plus, ShoppingBag, Sparkles, Sun, Truck, TreePine, Wallet } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { CATEGORIES, PRODUCTS, formatPrice, type Category } from '../shared/products.ts'
-import { Stepper } from './ui.tsx'
+import { Stepper, pluralGoods } from './ui.tsx'
 import { useCart } from './useCart.ts'
 import { useTheme } from './useTheme.ts'
 
 // Корзина подгружается отдельным файлом: на первом экране она не нужна.
 const loadCartDialog = () => import('./CartDialog.tsx').then((m) => ({ default: m.CartDialog }))
 const CartDialog = lazy(loadCartDialog)
+// Консультант тоже грузится только когда нужен.
+const AssistantDialog = lazy(() => import('./AssistantDialog.tsx').then((m) => ({ default: m.AssistantDialog })))
 
 const BENEFITS = [
   { icon: Wallet, title: 'Оплата при получении', text: 'Платите, когда увидели товар своими глазами.' },
@@ -20,17 +22,12 @@ const BENEFITS = [
   { icon: Sparkles, title: 'Проверено вручную', text: 'Осматриваем каждый шар перед отправкой.' },
 ]
 
-function pluralGoods(n: number): string {
-  const last = n % 10
-  const word = n % 100 >= 11 && n % 100 <= 14 ? 'товаров' : last === 1 ? 'товар' : last >= 2 && last <= 4 ? 'товара' : 'товаров'
-  return `${n} ${word}`
-}
-
 function App() {
   const cart = useCart()
   const { theme, toggle } = useTheme()
   const [cartOpen, setCartOpen] = useState(false)
   const [cartReady, setCartReady] = useState(false)
+  const [assistantOpen, setAssistantOpen] = useState(false)
   const [category, setCategory] = useState<Category | 'Все'>('Все')
 
   useEffect(() => {
@@ -67,6 +64,10 @@ function App() {
               Почему мы
             </Button>
           </nav>
+          <Button variant="outline" className="h-10 px-3" onClick={() => setAssistantOpen(true)} aria-label="Консультант">
+            <Bot />
+            <span className="hidden min-[400px]:inline">Консультант</span>
+          </Button>
           <Button
             variant="outline"
             size="icon"
@@ -113,6 +114,14 @@ function App() {
                 render={<a href="#benefits" />}
               >
                 Почему мы
+              </Button>
+              <Button
+                size="lg"
+                variant="outline"
+                className="h-12 border-white/40 bg-transparent px-6 text-white hover:bg-white/10 hover:text-white"
+                onClick={() => setAssistantOpen(true)}
+              >
+                <Bot /> Консультант
               </Button>
             </div>
           </div>
@@ -254,6 +263,12 @@ function App() {
           <span>Корзина · {cart.count}</span>
           <strong>{formatPrice(cart.total)}</strong>
         </Button>
+      )}
+
+      {assistantOpen && (
+        <Suspense fallback={null}>
+          <AssistantDialog open={assistantOpen} onClose={() => setAssistantOpen(false)} />
+        </Suspense>
       )}
 
       {(cartReady || cartOpen) && (

@@ -8,7 +8,7 @@ export type Product = {
   id: string
   name: string
   category: Category
-  /** Цена в рублях */
+  /** Цена в тенге */
   price: number
   description: string
   /** Путь к фото в public/ (квадрат 800×800) */
@@ -21,7 +21,7 @@ export const PRODUCTS: Product[] = [
     id: 'ball-ruby',
     name: 'Шар «Рубиновый»',
     category: 'Шары',
-    price: 390,
+    price: 2300,
     description: 'Глянцевый стеклянный шар 8 см с золотым колпачком.',
     image: '/images/products/ball-ruby.jpg',
     badge: 'Хит',
@@ -30,7 +30,7 @@ export const PRODUCTS: Product[] = [
     id: 'ball-frost',
     name: 'Шар «Морозное утро»',
     category: 'Шары',
-    price: 450,
+    price: 2700,
     description: 'Синий шар-медальон 8 см с серебристым декором.',
     image: '/images/products/ball-frost.jpg',
     badge: 'Новинка',
@@ -39,7 +39,7 @@ export const PRODUCTS: Product[] = [
     id: 'ball-emerald',
     name: 'Шар «Хвойный»',
     category: 'Шары',
-    price: 420,
+    price: 2500,
     description: 'Зеркальный изумрудный шар 10 см.',
     image: '/images/products/ball-emerald.jpg',
   },
@@ -47,7 +47,7 @@ export const PRODUCTS: Product[] = [
     id: 'bell-gold',
     name: 'Колокольчик золотой',
     category: 'Фигурки',
-    price: 320,
+    price: 1900,
     description: 'Звонкий колокольчик на красной ленте.',
     image: '/images/products/bell-gold.jpg',
   },
@@ -55,7 +55,7 @@ export const PRODUCTS: Product[] = [
     id: 'angel',
     name: 'Ангелочки из соломки',
     category: 'Фигурки',
-    price: 540,
+    price: 3200,
     description: 'Пара подвесных ангелов ручной работы с красными бантами.',
     image: '/images/products/angel.jpg',
   },
@@ -63,7 +63,7 @@ export const PRODUCTS: Product[] = [
     id: 'house',
     name: 'Пряничный домик',
     category: 'Фигурки',
-    price: 610,
+    price: 3700,
     description: 'Домик с заснеженной крышей и светлым окошком.',
     image: '/images/products/house.jpg',
     badge: 'Новинка',
@@ -72,7 +72,7 @@ export const PRODUCTS: Product[] = [
     id: 'candy',
     name: 'Карамельные трости',
     category: 'Фигурки',
-    price: 190,
+    price: 1100,
     description: 'Красно-белые мятные трости, 13 см.',
     image: '/images/products/candy.jpg',
   },
@@ -80,7 +80,7 @@ export const PRODUCTS: Product[] = [
     id: 'tree',
     name: 'Ёлочка нарядная',
     category: 'Фигурки',
-    price: 480,
+    price: 2900,
     description: 'Мягкая ёлочка из ткани ручной работы, 20 см.',
     image: '/images/products/tree.jpg',
   },
@@ -88,7 +88,7 @@ export const PRODUCTS: Product[] = [
     id: 'star-top',
     name: 'Звезда на макушку',
     category: 'Верхушки',
-    price: 890,
+    price: 5300,
     description: 'Резная серебристая звезда на макушку, 18 см.',
     image: '/images/products/star-top.jpg',
     badge: 'Хит',
@@ -97,7 +97,7 @@ export const PRODUCTS: Product[] = [
     id: 'spire-top',
     name: 'Звезда «Вифлеем»',
     category: 'Верхушки',
-    price: 960,
+    price: 5800,
     description: 'Светящаяся объёмная звезда с прорезным узором, 26 см.',
     image: '/images/products/spire-top.jpg',
   },
@@ -105,7 +105,7 @@ export const PRODUCTS: Product[] = [
     id: 'garland-warm',
     name: 'Гирлянда «Тёплый свет»',
     category: 'Гирлянды',
-    price: 1290,
+    price: 7700,
     description: '100 тёплых огоньков, 8 метров, 8 режимов.',
     image: '/images/products/garland-warm.jpg',
     badge: 'Хит',
@@ -114,7 +114,7 @@ export const PRODUCTS: Product[] = [
     id: 'garland-color',
     name: 'Гирлянда «Разноцветная»',
     category: 'Гирлянды',
-    price: 1390,
+    price: 8300,
     description: '100 цветных огоньков, 8 метров, 8 режимов.',
     image: '/images/products/garland-color.jpg',
   },
@@ -127,5 +127,5 @@ export function findProduct(id: string): Product | undefined {
 }
 
 export function formatPrice(value: number): string {
-  return `${value.toLocaleString('ru-RU')} ₽`
+  return `${value.toLocaleString('ru-RU')} ₸`
 }
