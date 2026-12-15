@@ -1,11 +1,10 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { Moon, Plus, ShoppingBag, Sun, TreePine } from 'lucide-react'
+import { ArrowRight, Gift, Moon, Plus, ShoppingBag, Sparkles, Sun, Truck, TreePine, Wallet } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { CATEGORIES, PRODUCTS, formatPrice, type Category } from '../shared/products.ts'
-import { ToyArt } from './ToyArt.tsx'
 import { Stepper } from './ui.tsx'
 import { useCart } from './useCart.ts'
 import { useTheme } from './useTheme.ts'
@@ -13,6 +12,19 @@ import { useTheme } from './useTheme.ts'
 // Корзина подгружается отдельным файлом: на первом экране она не нужна.
 const loadCartDialog = () => import('./CartDialog.tsx').then((m) => ({ default: m.CartDialog }))
 const CartDialog = lazy(loadCartDialog)
+
+const BENEFITS = [
+  { icon: Wallet, title: 'Оплата при получении', text: 'Платите, когда увидели товар своими глазами.' },
+  { icon: Truck, title: 'Быстрая доставка', text: 'Привезём курьером и позвоним заранее.' },
+  { icon: Gift, title: 'Подарочная упаковка', text: 'Каждая игрушка в мягкой коробке.' },
+  { icon: Sparkles, title: 'Проверено вручную', text: 'Осматриваем каждый шар перед отправкой.' },
+]
+
+function pluralGoods(n: number): string {
+  const last = n % 10
+  const word = n % 100 >= 11 && n % 100 <= 14 ? 'товаров' : last === 1 ? 'товар' : last >= 2 && last <= 4 ? 'товара' : 'товаров'
+  return `${n} ${word}`
+}
 
 function App() {
   const cart = useCart()
@@ -34,6 +46,11 @@ function App() {
 
   const visible = PRODUCTS.filter((product) => category === 'Все' || product.category === category)
 
+  function pickCategory(name: Category) {
+    setCategory(name)
+    document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' })
+  }
+
   return (
     <>
       <header className="sticky top-0 z-40 border-b bg-background/95 pt-[env(safe-area-inset-top)] backdrop-blur supports-[backdrop-filter]:bg-background/60">
@@ -42,6 +59,14 @@ function App() {
             <TreePine className="size-5" />
             Ёлочная лавка
           </a>
+          <nav className="mr-2 hidden items-center gap-1 text-sm md:flex" aria-label="Разделы">
+            <Button variant="ghost" nativeButton={false} render={<a href="#catalog" />}>
+              Каталог
+            </Button>
+            <Button variant="ghost" nativeButton={false} render={<a href="#benefits" />}>
+              Почему мы
+            </Button>
+          </nav>
           <Button
             variant="outline"
             size="icon"
@@ -58,17 +83,81 @@ function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 pb-10">
-        <section className="flex flex-col items-center gap-4 py-12 text-center md:py-20">
-          <Badge variant="secondary">Новый год 2027</Badge>
-          <h1 className="max-w-2xl text-3xl font-bold tracking-tight text-balance md:text-5xl">Новогодние игрушки для вашей ёлки</h1>
-          <p className="max-w-xl text-muted-foreground">Шары, фигурки, верхушки и гирлянды. Оплата при получении.</p>
-          <Button size="lg" className="h-11 px-6" nativeButton={false} render={<a href="#catalog" />}>
-            Выбрать игрушки
-          </Button>
+      <main>
+        {/* Первый экран: большое фото и главный призыв */}
+        <section className="relative isolate overflow-hidden">
+          <img
+            src="/images/hero.jpg"
+            alt=""
+            width={1920}
+            height={1080}
+            fetchPriority="high"
+            className="absolute inset-0 -z-20 size-full object-cover"
+          />
+          <div className="absolute inset-0 -z-10 bg-gradient-to-t from-black/80 via-black/50 to-black/20 md:bg-gradient-to-r md:from-black/80 md:via-black/50 md:to-transparent" />
+          <div className="mx-auto flex min-h-[28rem] max-w-6xl flex-col justify-end gap-4 px-4 py-12 text-white md:min-h-[34rem] md:justify-center md:py-20">
+            <Badge className="w-fit bg-white/15 text-white backdrop-blur">Новый год 2027</Badge>
+            <h1 className="max-w-xl text-4xl font-bold tracking-tight text-balance md:text-6xl">Игрушки, с которых начинается праздник</h1>
+            <p className="max-w-md text-base text-white/85 md:text-lg">
+              Стеклянные шары, фигурки ручной росписи, верхушки и гирлянды. Оплата при получении.
+            </p>
+            <div className="mt-2 flex flex-wrap gap-3">
+              <Button size="lg" className="h-12 bg-white px-6 text-black hover:bg-white/90" nativeButton={false} render={<a href="#catalog" />}>
+                Выбрать игрушки <ArrowRight />
+              </Button>
+              <Button
+                size="lg"
+                variant="outline"
+                className="h-12 border-white/40 bg-transparent px-6 text-white hover:bg-white/10 hover:text-white"
+                nativeButton={false}
+                render={<a href="#benefits" />}
+              >
+                Почему мы
+              </Button>
+            </div>
+          </div>
         </section>
 
-        <section id="catalog" aria-label="Каталог">
+        {/* Плитки категорий */}
+        <section className="mx-auto max-w-6xl px-4 pt-10 md:pt-14" aria-label="Категории">
+          <ul className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
+            {CATEGORIES.map((name) => {
+              const cover = PRODUCTS.find((product) => product.category === name)!
+              const count = PRODUCTS.filter((product) => product.category === name).length
+              return (
+                <li key={name}>
+                  <button
+                    type="button"
+                    onClick={() => pickCategory(name)}
+                    className="group relative block aspect-[4/3] w-full overflow-hidden rounded-xl bg-muted text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:aspect-square"
+                  >
+                    <img
+                      src={cover.image}
+                      alt=""
+                      loading="lazy"
+                      width={400}
+                      height={400}
+                      className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    />
+                    <span className="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent" />
+                    <span className="absolute inset-x-3 bottom-3 text-white">
+                      <span className="block text-base font-semibold md:text-lg">{name}</span>
+                      <span className="text-xs text-white/80">{pluralGoods(count)}</span>
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+
+        {/* Каталог */}
+        <section id="catalog" className="mx-auto max-w-6xl px-4 py-12 md:py-16" aria-label="Каталог">
+          <div className="mb-6 flex flex-col gap-1">
+            <h2 className="text-2xl font-bold tracking-tight md:text-3xl">Каталог</h2>
+            <p className="text-sm text-muted-foreground">Всё для ёлки: от шара до верхушки.</p>
+          </div>
+
           <Tabs value={category} onValueChange={(value) => setCategory(value as Category | 'Все')} className="mb-6">
             <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none]">
               <TabsList className="h-10 w-max">
@@ -81,19 +170,26 @@ function App() {
             </div>
           </Tabs>
 
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 md:gap-4">
+          <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-5 lg:grid-cols-4">
             {visible.map((product) => {
               const qty = cart.cart[product.id] ?? 0
               return (
                 <li key={product.id} className="flex">
-                  <Card className="w-full gap-3 pt-0">
-                    <div className="grid aspect-square place-items-center bg-muted">
-                      <div className="w-3/4">
-                        <ToyArt shape={product.shape} colors={product.colors} />
-                      </div>
+                  <Card className="group w-full gap-3 overflow-hidden pt-0">
+                    <div className="relative aspect-square overflow-hidden bg-muted">
+                      <img
+                        src={product.image}
+                        alt={product.name}
+                        loading="lazy"
+                        width={600}
+                        height={600}
+                        className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      />
+                      {product.badge && <Badge className="absolute top-2 left-2">{product.badge}</Badge>}
                     </div>
                     <CardHeader>
-                      <CardTitle className="text-sm">{product.name}</CardTitle>
+                      <p className="text-xs text-muted-foreground">{product.category}</p>
+                      <CardTitle className="text-sm md:text-base">{product.name}</CardTitle>
                       <CardDescription className="line-clamp-2 text-xs md:text-sm">{product.description}</CardDescription>
                     </CardHeader>
                     <CardContent className="mt-auto">
@@ -103,7 +199,7 @@ function App() {
                       {qty ? (
                         <Stepper qty={qty} name={product.name} onChange={(next) => cart.setQty(product.id, next)} />
                       ) : (
-                        <Button variant="outline" className="h-10 w-full" onClick={() => cart.setQty(product.id, 1)}>
+                        <Button className="h-10 w-full" onClick={() => cart.setQty(product.id, 1)}>
                           <Plus />В корзину
                         </Button>
                       )}
@@ -114,10 +210,40 @@ function App() {
             })}
           </ul>
         </section>
+
+        {/* Преимущества */}
+        <section id="benefits" className="border-y bg-muted/40" aria-label="Преимущества">
+          <div className="mx-auto max-w-6xl px-4 py-12 md:py-16">
+            <h2 className="mb-8 text-2xl font-bold tracking-tight md:text-3xl">Почему выбирают нас</h2>
+            <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+              {BENEFITS.map(({ icon: Icon, title, text }) => (
+                <li key={title} className="flex flex-col gap-2">
+                  <span className="grid size-10 place-items-center rounded-lg bg-primary text-primary-foreground">
+                    <Icon className="size-5" />
+                  </span>
+                  <h3 className="font-semibold">{title}</h3>
+                  <p className="text-sm text-muted-foreground">{text}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
       </main>
 
-      <footer className={`border-t py-6 text-center text-sm text-muted-foreground ${cart.count > 0 ? 'pb-28 md:pb-6' : ''}`}>
-        Ёлочная лавка · Оплата при получении · С наступающим!
+      <footer className={`py-8 text-sm text-muted-foreground ${cart.count > 0 ? 'pb-28 md:pb-8' : ''}`}>
+        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 md:flex-row md:items-center md:justify-between">
+          <p className="flex items-center gap-2 font-medium text-foreground">
+            <TreePine className="size-4" />
+            Ёлочная лавка
+          </p>
+          <p>Оплата при получении · С наступающим!</p>
+          <p>
+            Фото:{' '}
+            <a href="/images/credits.txt" className="underline underline-offset-4">
+              источники
+            </a>
+          </p>
+        </div>
       </footer>
 
       {cart.count > 0 && (

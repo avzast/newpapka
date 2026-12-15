@@ -4,18 +4,6 @@ export const CATEGORIES = ['Шары', 'Фигурки', 'Верхушки', 'Г
 
 export type Category = (typeof CATEGORIES)[number]
 
-export type ToyShape =
-  | 'ball'
-  | 'stripedBall'
-  | 'star'
-  | 'spire'
-  | 'bell'
-  | 'tree'
-  | 'snowman'
-  | 'house'
-  | 'candy'
-  | 'garland'
-
 export type Product = {
   id: string
   name: string
@@ -23,8 +11,9 @@ export type Product = {
   /** Цена в рублях */
   price: number
   description: string
-  shape: ToyShape
-  colors: [string, string]
+  /** Путь к фото в public/ (квадрат 800×800) */
+  image: string
+  badge?: 'Хит' | 'Новинка'
 }
 
 export const PRODUCTS: Product[] = [
@@ -34,44 +23,41 @@ export const PRODUCTS: Product[] = [
     category: 'Шары',
     price: 390,
     description: 'Глянцевый стеклянный шар 8 см с золотым колпачком.',
-    shape: 'ball',
-    colors: ['#c8203a', '#f4c553'],
+    image: '/images/products/ball-ruby.jpg',
+    badge: 'Хит',
   },
   {
     id: 'ball-frost',
     name: 'Шар «Морозное утро»',
     category: 'Шары',
     price: 450,
-    description: 'Голубой шар 8 см с белыми морозными полосами.',
-    shape: 'stripedBall',
-    colors: ['#3f82c4', '#ffffff'],
+    description: 'Синий шар-медальон 8 см с серебристым декором.',
+    image: '/images/products/ball-frost.jpg',
+    badge: 'Новинка',
   },
   {
     id: 'ball-emerald',
     name: 'Шар «Хвойный»',
     category: 'Шары',
     price: 420,
-    description: 'Изумрудный шар 10 см с золотым орнаментом.',
-    shape: 'stripedBall',
-    colors: ['#1f7a52', '#f4c553'],
+    description: 'Зеркальный изумрудный шар 10 см.',
+    image: '/images/products/ball-emerald.jpg',
   },
   {
     id: 'bell-gold',
     name: 'Колокольчик золотой',
     category: 'Фигурки',
     price: 320,
-    description: 'Звонкий колокольчик с красным бантом.',
-    shape: 'bell',
-    colors: ['#e0a526', '#c8203a'],
+    description: 'Звонкий колокольчик на красной ленте.',
+    image: '/images/products/bell-gold.jpg',
   },
   {
-    id: 'snowman',
-    name: 'Снеговик в шарфе',
+    id: 'angel',
+    name: 'Ангелочки из соломки',
     category: 'Фигурки',
     price: 540,
-    description: 'Подвесная фигурка ручной росписи, 11 см.',
-    shape: 'snowman',
-    colors: ['#c8203a', '#1f2f4a'],
+    description: 'Пара подвесных ангелов ручной работы с красными бантами.',
+    image: '/images/products/angel.jpg',
   },
   {
     id: 'house',
@@ -79,44 +65,41 @@ export const PRODUCTS: Product[] = [
     category: 'Фигурки',
     price: 610,
     description: 'Домик с заснеженной крышей и светлым окошком.',
-    shape: 'house',
-    colors: ['#a9622f', '#ffffff'],
+    image: '/images/products/house.jpg',
+    badge: 'Новинка',
   },
   {
     id: 'candy',
-    name: 'Карамельная трость',
+    name: 'Карамельные трости',
     category: 'Фигурки',
     price: 190,
-    description: 'Красно-белая трость, 13 см.',
-    shape: 'candy',
-    colors: ['#c8203a', '#ffffff'],
+    description: 'Красно-белые мятные трости, 13 см.',
+    image: '/images/products/candy.jpg',
   },
   {
     id: 'tree',
     name: 'Ёлочка нарядная',
     category: 'Фигурки',
     price: 480,
-    description: 'Мини-ёлка с разноцветными огоньками.',
-    shape: 'tree',
-    colors: ['#1f7a52', '#f4c553'],
+    description: 'Мягкая ёлочка из ткани ручной работы, 20 см.',
+    image: '/images/products/tree.jpg',
   },
   {
     id: 'star-top',
     name: 'Звезда на макушку',
     category: 'Верхушки',
     price: 890,
-    description: 'Золотая пятиконечная звезда, 18 см.',
-    shape: 'star',
-    colors: ['#f4c553', '#e0a526'],
+    description: 'Резная серебристая звезда на макушку, 18 см.',
+    image: '/images/products/star-top.jpg',
+    badge: 'Хит',
   },
   {
     id: 'spire-top',
-    name: 'Шпиль «Классика»',
+    name: 'Звезда «Вифлеем»',
     category: 'Верхушки',
     price: 960,
-    description: 'Стеклянный шпиль в духе советских ёлок, 26 см.',
-    shape: 'spire',
-    colors: ['#c8203a', '#f4c553'],
+    description: 'Светящаяся объёмная звезда с прорезным узором, 26 см.',
+    image: '/images/products/spire-top.jpg',
   },
   {
     id: 'garland-warm',
@@ -124,8 +107,8 @@ export const PRODUCTS: Product[] = [
     category: 'Гирлянды',
     price: 1290,
     description: '100 тёплых огоньков, 8 метров, 8 режимов.',
-    shape: 'garland',
-    colors: ['#f4c553', '#f4c553'],
+    image: '/images/products/garland-warm.jpg',
+    badge: 'Хит',
   },
   {
     id: 'garland-color',
@@ -133,8 +116,7 @@ export const PRODUCTS: Product[] = [
     category: 'Гирлянды',
     price: 1390,
     description: '100 цветных огоньков, 8 метров, 8 режимов.',
-    shape: 'garland',
-    colors: ['#c8203a', '#3f82c4'],
+    image: '/images/products/garland-color.jpg',
   },
 ]
 

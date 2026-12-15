@@ -8,7 +8,6 @@ import { Separator } from '@/components/ui/separator'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
 import { formatPrice } from '../shared/products.ts'
-import { ToyArt } from './ToyArt.tsx'
 import { Stepper } from './ui.tsx'
 import type { useCart } from './useCart.ts'
 import { useMediaQuery } from './useMediaQuery.ts'
@@ -86,9 +85,7 @@ export function CartDialog({ cart, open, onClose }: Props) {
               <ul>
                 {cart.lines.map(({ product, qty }) => (
                   <li key={product.id} className="flex items-center gap-3 border-b py-3">
-                    <div className="w-14 flex-none rounded-lg bg-muted p-1">
-                      <ToyArt shape={product.shape} colors={product.colors} />
-                    </div>
+                    <img src={product.image} alt="" width={56} height={56} className="size-14 flex-none rounded-lg bg-muted object-cover" />
                     <div className="min-w-0 flex-1">
                       <p className="text-sm leading-tight">{product.name}</p>
                       <p className="text-sm font-semibold">{formatPrice(product.price * qty)}</p>
