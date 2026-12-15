@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { CATEGORIES, PRODUCTS, formatPrice, type Category } from '../shared/products.ts'
-import { Stepper, pluralGoods } from './ui.tsx'
+import { Stepper, pluralGoods, productImage } from './ui.tsx'
 import { useCart } from './useCart.ts'
 import { useTheme } from './useTheme.ts'
 
@@ -87,14 +87,19 @@ function App() {
       <main>
         {/* Первый экран: большое фото и главный призыв */}
         <section className="relative isolate overflow-hidden">
-          <img
-            src="/images/hero.jpg"
-            alt=""
-            width={1920}
-            height={1080}
-            fetchPriority="high"
-            className="absolute inset-0 -z-20 size-full object-cover"
-          />
+          <picture>
+            <source media="(max-width: 767px)" srcSet="/images/hero-mobile.webp" />
+            <img
+              src="/images/hero-1920.webp"
+              srcSet="/images/hero-1280.webp 1280w, /images/hero-1920.webp 1920w"
+              sizes="100vw"
+              alt=""
+              width={1920}
+              height={1080}
+              fetchPriority="high"
+              className="absolute inset-0 -z-20 size-full object-cover"
+            />
+          </picture>
           <div className="absolute inset-0 -z-10 bg-gradient-to-t from-black/80 via-black/50 to-black/20 md:bg-gradient-to-r md:from-black/80 md:via-black/50 md:to-transparent" />
           <div className="mx-auto flex min-h-[28rem] max-w-6xl flex-col justify-end gap-4 px-4 py-12 text-white md:min-h-[34rem] md:justify-center md:py-20">
             <Badge className="w-fit bg-white/15 text-white backdrop-blur">Новый год 2027</Badge>
@@ -141,9 +146,10 @@ function App() {
                     className="group relative block aspect-[4/3] w-full overflow-hidden rounded-xl bg-muted text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:aspect-square"
                   >
                     <img
-                      src={cover.image}
+                      {...productImage(cover.image, '(min-width: 1024px) 280px, (min-width: 768px) 25vw, 50vw')}
                       alt=""
                       loading="lazy"
+                      decoding="async"
                       width={400}
                       height={400}
                       className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
@@ -187,11 +193,12 @@ function App() {
                   <Card className="group w-full gap-3 overflow-hidden pt-0">
                     <div className="relative aspect-square overflow-hidden bg-muted">
                       <img
-                        src={product.image}
+                        {...productImage(product.image, '(min-width: 1024px) 270px, (min-width: 768px) 33vw, 50vw')}
                         alt={product.name}
                         loading="lazy"
-                        width={600}
-                        height={600}
+                        decoding="async"
+                        width={400}
+                        height={400}
                         className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
                       />
                       {product.badge && <Badge className="absolute top-2 left-2">{product.badge}</Badge>}

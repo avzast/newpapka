@@ -11,7 +11,7 @@ export type Product = {
   /** Цена в тенге */
   price: number
   description: string
-  /** Путь к фото в public/ (квадрат 800×800) */
+  /** Основа пути к фото в public/images/products: файлы <основа>-160.webp, -400.webp, -800.webp */
   image: string
   badge?: 'Хит' | 'Новинка'
 }
@@ -23,7 +23,7 @@ export const PRODUCTS: Product[] = [
     category: 'Шары',
     price: 2300,
     description: 'Глянцевый стеклянный шар 8 см с золотым колпачком.',
-    image: '/images/products/ball-ruby.jpg',
+    image: '/images/products/ball-ruby',
     badge: 'Хит',
   },
   {
@@ -32,7 +32,7 @@ export const PRODUCTS: Product[] = [
     category: 'Шары',
     price: 2700,
     description: 'Синий шар-медальон 8 см с серебристым декором.',
-    image: '/images/products/ball-frost.jpg',
+    image: '/images/products/ball-frost',
     badge: 'Новинка',
   },
   {
@@ -41,7 +41,7 @@ export const PRODUCTS: Product[] = [
     category: 'Шары',
     price: 2500,
     description: 'Зеркальный изумрудный шар 10 см.',
-    image: '/images/products/ball-emerald.jpg',
+    image: '/images/products/ball-emerald',
   },
   {
     id: 'bell-gold',
@@ -49,7 +49,7 @@ export const PRODUCTS: Product[] = [
     category: 'Фигурки',
     price: 1900,
     description: 'Звонкий колокольчик на красной ленте.',
-    image: '/images/products/bell-gold.jpg',
+    image: '/images/products/bell-gold',
   },
   {
     id: 'angel',
@@ -57,7 +57,7 @@ export const PRODUCTS: Product[] = [
     category: 'Фигурки',
     price: 3200,
     description: 'Пара подвесных ангелов ручной работы с красными бантами.',
-    image: '/images/products/angel.jpg',
+    image: '/images/products/angel',
   },
   {
     id: 'house',
@@ -65,7 +65,7 @@ export const PRODUCTS: Product[] = [
     category: 'Фигурки',
     price: 3700,
     description: 'Домик с заснеженной крышей и светлым окошком.',
-    image: '/images/products/house.jpg',
+    image: '/images/products/house',
     badge: 'Новинка',
   },
   {
@@ -74,7 +74,7 @@ export const PRODUCTS: Product[] = [
     category: 'Фигурки',
     price: 1100,
     description: 'Красно-белые мятные трости, 13 см.',
-    image: '/images/products/candy.jpg',
+    image: '/images/products/candy',
   },
   {
     id: 'tree',
@@ -82,7 +82,7 @@ export const PRODUCTS: Product[] = [
     category: 'Фигурки',
     price: 2900,
     description: 'Мягкая ёлочка из ткани ручной работы, 20 см.',
-    image: '/images/products/tree.jpg',
+    image: '/images/products/tree',
   },
   {
     id: 'star-top',
@@ -90,7 +90,7 @@ export const PRODUCTS: Product[] = [
     category: 'Верхушки',
     price: 5300,
     description: 'Резная серебристая звезда на макушку, 18 см.',
-    image: '/images/products/star-top.jpg',
+    image: '/images/products/star-top',
     badge: 'Хит',
   },
   {
@@ -99,7 +99,7 @@ export const PRODUCTS: Product[] = [
     category: 'Верхушки',
     price: 5800,
     description: 'Светящаяся объёмная звезда с прорезным узором, 26 см.',
-    image: '/images/products/spire-top.jpg',
+    image: '/images/products/spire-top',
   },
   {
     id: 'garland-warm',
@@ -107,7 +107,7 @@ export const PRODUCTS: Product[] = [
     category: 'Гирлянды',
     price: 7700,
     description: '100 тёплых огоньков, 8 метров, 8 режимов.',
-    image: '/images/products/garland-warm.jpg',
+    image: '/images/products/garland-warm',
     badge: 'Хит',
   },
   {
@@ -116,7 +116,7 @@ export const PRODUCTS: Product[] = [
     category: 'Гирлянды',
     price: 8300,
     description: '100 цветных огоньков, 8 метров, 8 режимов.',
-    image: '/images/products/garland-color.jpg',
+    image: '/images/products/garland-color',
   },
 ]
 

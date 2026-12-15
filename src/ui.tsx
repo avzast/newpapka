@@ -29,3 +29,16 @@ export function pluralGoods(n: number): string {
   const word = n % 100 >= 11 && n % 100 <= 14 ? 'товаров' : last === 1 ? 'товар' : last >= 2 && last <= 4 ? 'товара' : 'товаров'
   return `${n} ${word}`
 }
+
+/** Адреса фото товара разных размеров: браузер сам берёт нужный под экран. */
+export function productImage(base: string, sizes: string) {
+  return {
+    src: `${base}-400.webp`,
+    srcSet: `${base}-400.webp 400w, ${base}-800.webp 800w`,
+    sizes,
+  }
+}
+
+export function productThumb(base: string): string {
+  return `${base}-160.webp`
+}

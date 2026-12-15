@@ -1,0 +1,8 @@
+# Заголовки кэша для статических файлов Cloudflare.
+# Файлы в /assets/ получают новое имя при каждой сборке, поэтому их можно кэшировать надолго.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+/images/*
+  Cache-Control: public, max-age=2592000
