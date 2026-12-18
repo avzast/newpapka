@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Bot, Send } from 'lucide-react'
+import { Bot, CircleCheck, Send } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -7,7 +7,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
-import { MAX_QUESTION, type AssistantReply, type CallLog } from '../shared/assistant.ts'
+import { MAX_QUESTION, type AssistantReply, type CallLog, type ConfirmReply, type DraftOrder } from '../shared/assistant.ts'
+import { formatPrice } from '../shared/products.ts'
 import { useMediaQuery } from './useMediaQuery.ts'
 
 type Props = {
@@ -15,7 +16,7 @@ type Props = {
   onClose: () => void
 }
 
-const EXAMPLES = ['Что есть из шаров до 2500 ₸?', 'Подарок до 3000 ₸', 'Сколько стоят шар «Рубиновый» и 2 карамельные трости?', 'Привет!']
+const EXAMPLES = ['Что есть из шаров до 2500 ₸?', 'Подарок до 3000 ₸', 'Сколько стоят шар «Рубиновый» и 2 карамельные трости?', 'Хочу заказать 2 шара «Рубиновый» и звезду на макушку', 'Привет!']
 
 function LogLine({ call }: { call: CallLog }) {
   return (
@@ -37,6 +38,67 @@ function LogLine({ call }: { call: CallLog }) {
   )
 }
 
+type Confirm = { status: 'idle' | 'sending' | 'done' | 'cancelled'; number?: number; error?: string }
+
+/** Черновик заказа от консультанта: только после «Подтвердить» сайт отправляет отдельный запрос. */
+function DraftCard({ draft, state, onConfirm, onCancel }: { draft: DraftOrder; state: Confirm; onConfirm: () => void; onCancel: () => void }) {
+  if (state.status === 'cancelled') {
+    return <p className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">Черновик отменён.</p>
+  }
+  if (state.status === 'done') {
+    return (
+      <Card>
+        <CardContent className="flex flex-col items-center gap-2 py-4 text-center">
+          <CircleCheck className="size-10" />
+          <p className="font-semibold">Заказ принят</p>
+          <p className="text-sm">
+            Номер заказа: <strong>№ {state.number}</strong>
+          </p>
+          <p className="text-sm text-muted-foreground">Сумма: {formatPrice(draft.total)}</p>
+        </CardContent>
+      </Card>
+    )
+  }
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-sm">
+          Черновик заказа <Badge variant="secondary">не оформлен</Badge>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="grid gap-3">
+        <ul className="grid gap-1 text-sm">
+          {draft.items.map((line) => (
+            <li key={line.id} className="flex justify-between gap-3">
+              <span>
+                {line.name} × {line.qty}
+              </span>
+              <span className="tabular-nums">{formatPrice(line.sum)}</span>
+            </li>
+          ))}
+        </ul>
+        <div className="flex items-baseline justify-between border-t pt-2">
+          <span className="text-sm">Итого</span>
+          <strong className="text-lg tabular-nums">{formatPrice(draft.total)}</strong>
+        </div>
+        {state.error && (
+          <Alert variant="destructive">
+            <AlertDescription>{state.error}</AlertDescription>
+          </Alert>
+        )}
+        <div className="grid grid-cols-2 gap-2">
+          <Button className="h-10" onClick={onConfirm} disabled={state.status === 'sending'}>
+            {state.status === 'sending' ? 'Отправляем…' : 'Подтвердить'}
+          </Button>
+          <Button variant="outline" className="h-10" onClick={onCancel} disabled={state.status === 'sending'}>
+            Отменить
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
 export function AssistantDialog({ open, onClose }: Props) {
   const desktop = useMediaQuery('(min-width: 768px)')
   const [question, setQuestion] = useState('')
@@ -44,6 +106,7 @@ export function AssistantDialog({ open, onClose }: Props) {
   const [reply, setReply] = useState<AssistantReply | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [confirm, setConfirm] = useState<Confirm>({ status: 'idle' })
 
   async function ask(text: string) {
     const value = text.trim()
@@ -51,6 +114,7 @@ export function AssistantDialog({ open, onClose }: Props) {
     setLoading(true)
     setError('')
     setReply(null)
+    setConfirm({ status: 'idle' })
     setAsked(value)
     try {
       const response = await fetch('/api/assistant', {
@@ -60,12 +124,29 @@ export function AssistantDialog({ open, onClose }: Props) {
       })
       const data = (await response.json()) as Partial<AssistantReply> & { error?: string }
       if (!response.ok || typeof data.answer !== 'string') throw new Error(data.error)
-      setReply({ answer: data.answer, log: data.log ?? [] })
+      setReply({ answer: data.answer, log: data.log ?? [], draft: data.draft })
     } catch (reason) {
       const message = reason instanceof Error && /[а-я]/i.test(reason.message) ? reason.message : ''
       setError(message || 'Не удалось связаться с консультантом. Проверьте связь и попробуйте ещё раз.')
     } finally {
       setLoading(false)
+    }
+  }
+
+  async function confirmDraft(draft: DraftOrder) {
+    setConfirm({ status: 'sending' })
+    try {
+      const response = await fetch('/api/assistant/confirm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: draft.items.map(({ id, qty }) => ({ id, qty })) }),
+      })
+      const data = (await response.json()) as Partial<ConfirmReply> & { error?: string }
+      if (!response.ok || typeof data.number !== 'number') throw new Error(data.error)
+      setConfirm({ status: 'done', number: data.number })
+    } catch (reason) {
+      const message = reason instanceof Error && /[а-я]/i.test(reason.message) ? reason.message : ''
+      setConfirm({ status: 'idle', error: message || 'Не удалось подтвердить заказ. Попробуйте ещё раз.' })
     }
   }
 
@@ -155,6 +236,15 @@ export function AssistantDialog({ open, onClose }: Props) {
                     <p className="whitespace-pre-line text-sm">{reply.answer}</p>
                   </CardContent>
                 </Card>
+
+                {reply.draft && (
+                  <DraftCard
+                    draft={reply.draft}
+                    state={confirm}
+                    onConfirm={() => void confirmDraft(reply.draft!)}
+                    onCancel={() => setConfirm({ status: 'cancelled' })}
+                  />
+                )}
 
                 <section aria-label="Журнал вызова функции" className="grid gap-2">
                   <h3 className="flex items-center gap-2 text-sm font-semibold">

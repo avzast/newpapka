@@ -7,10 +7,14 @@ import {
   calculateTotal,
   findProducts,
   parseCalcArgs,
+  parseConfirmBody,
   parseFindArgs,
+  parsePrepareArgs,
   validateQuestion,
   type AssistantReply,
   type CallLog,
+  type ConfirmReply,
+  type DraftOrder,
 } from '../shared/assistant.ts'
 
 type ToolCall = { id?: string; type?: string; function?: { name?: string; arguments?: unknown } }
@@ -33,7 +37,7 @@ function readChoice(output: unknown): { content: string; toolCalls: ToolCall[] }
   }
 }
 
-type ToolRun = { ok: true; content: unknown; summary: string } | { ok: false; error: string }
+type ToolRun = { ok: true; content: unknown; summary: string; draft?: DraftOrder } | { ok: false; error: string }
 
 /** Проверяет аргументы от модели и выполняет функцию. Здесь код, а не модель, берёт цены и суммы. */
 function runTool(name: string, raw: unknown): ToolRun {
@@ -49,7 +53,24 @@ function runTool(name: string, raw: unknown): ToolRun {
     const result = calculateTotal(parsed.args.items)
     return { ok: true, content: result, summary: `сумма ${formatPrice(result.total)}, позиций: ${result.lines.length}` }
   }
-  return { ok: false, error: `Неизвестная функция «${name}». Доступны find_products и calculate_total.` }
+  if (name === 'prepare_order') {
+    const result = parsePrepareArgs(raw)
+    if (!result.ok) return result
+    const { draft } = result
+    return {
+      ok: true,
+      draft,
+      summary: `черновик: позиций ${draft.items.length}, сумма ${formatPrice(draft.total)}`,
+      content: {
+        status: 'draft_only',
+        note: 'Это только черновик. Заказ НЕ оформлен: его подтверждает покупатель кнопкой на сайте.',
+        items: draft.items,
+        total: draft.total,
+        total_formatted: formatPrice(draft.total),
+      },
+    }
+  }
+  return { ok: false, error: `Неизвестная функция «${name}». Доступны find_products, calculate_total и prepare_order.` }
 }
 
 export async function assistant(request: Request, env: Env) {
@@ -70,6 +91,7 @@ export async function assistant(request: Request, env: Env) {
     { role: 'user', content: checked.question },
   ]
   const log: CallLog[] = []
+  let draft: DraftOrder | undefined
 
   try {
     for (let round = 0; round <= MAX_ROUNDS; round++) {
@@ -85,7 +107,10 @@ export async function assistant(request: Request, env: Env) {
       const { content, toolCalls } = readChoice(output)
 
       if (toolCalls.length === 0 || !withTools) {
-        const reply: AssistantReply = { answer: content || 'Не удалось получить ответ. Попробуйте переформулировать вопрос.', log }
+        // Иногда модель вместо ответа выводит текст вызова функции: такое покупателю не показываем.
+        const leaked = /<\|?tool_call/.test(content)
+        const answer = !content || leaked ? 'Не получилось обработать запрос. Попробуйте сформулировать иначе, например с точным названием товара.' : content
+        const reply: AssistantReply = { answer, log, ...(draft ? { draft } : {}) }
         return Response.json(reply)
       }
 
@@ -108,6 +133,7 @@ export async function assistant(request: Request, env: Env) {
 
       for (const { id, name, run, sent } of calls) {
         if (run.ok) {
+          if (run.draft) draft = run.draft
           log.push({ name, arguments: sent, result: run.summary })
           messages.push({ role: 'tool', tool_call_id: id, content: JSON.stringify(run.content) })
         } else {
@@ -121,4 +147,26 @@ export async function assistant(request: Request, env: Env) {
     console.error('assistant failed', error)
     return fail(502, 'Консультант сейчас недоступен. Попробуйте позже.')
   }
+}
+
+/**
+ * Подтверждение черновика. Модель здесь не участвует: сайт присылает только id и количество,
+ * сервер заново проверяет товары и считает сумму. Заказ никуда не сохраняется, только выдаётся номер.
+ */
+export async function confirmOrder(request: Request) {
+  const body = await request.text()
+  if (body.length > 4_000) return fail(413, 'Слишком длинный запрос.')
+
+  let input: unknown
+  try {
+    input = JSON.parse(body)
+  } catch {
+    return fail(400, 'Некорректный запрос.')
+  }
+  const result = parseConfirmBody(input)
+  if (!result.ok) return fail(400, result.error)
+
+  const number = 100_000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900_000)
+  const reply: ConfirmReply = { number, draft: result.draft }
+  return Response.json(reply, { status: 201 })
 }

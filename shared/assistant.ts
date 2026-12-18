@@ -3,7 +3,7 @@ import { CATEGORIES, PRODUCTS, findProduct, formatPrice, type Category, type Pro
 
 export const MODEL = '@cf/google/gemma-4-26b-a4b-it'
 export const MAX_QUESTION = 500
-export const MAX_ROUNDS = 3
+export const MAX_ROUNDS = 5
 
 /** Описание функции дано заказчиком дословно: не править. */
 export const FIND_PRODUCTS_DESCRIPTION =
@@ -15,6 +15,16 @@ export const FIND_PRODUCTS_DESCRIPTION =
  */
 export const CALCULATE_TOTAL_DESCRIPTION =
   'Считает итоговую сумму заказа из товаров каталога по их id и количеству. Вызывай, когда покупатель просит посчитать сумму, итог или стоимость нескольких товаров вместе. Не вызывай, когда спрашивают цену одного товара или подбирают товары: для этого есть find_products. Не выдумывай id: сначала найди товары через find_products'
+
+/**
+ * Описание третьей функции. ВРЕМЕННЫЙ ТЕКСТ: заказчик пришлёт своё, оно должно стоять дословно.
+ * Пока здесь рабочая заглушка, чтобы функцию можно было проверить.
+ */
+export const PREPARE_ORDER_DESCRIPTION =
+  'Готовит черновик заказа, но не оформляет его. Вызывай, когда покупатель сам хочет заказать или купить конкретные товары. Не вызывай для вопросов о цене, подбора товаров и подсчёта суммы. Передавай названия товаров из каталога и количество'
+
+/** Максимум штук одного товара в черновике заказа. */
+export const MAX_ORDER_QTY = 20
 
 export const TOOLS = [
   {
@@ -56,13 +66,39 @@ export const TOOLS = [
       },
     },
   },
+  {
+    type: 'function' as const,
+    function: {
+      name: 'prepare_order',
+      description: PREPARE_ORDER_DESCRIPTION,
+      parameters: {
+        type: 'object',
+        properties: {
+          items: {
+            type: 'array',
+            description: 'Товары черновика',
+            items: {
+              type: 'object',
+              properties: {
+                name: { type: 'string', description: 'Название товара из каталога' },
+                qty: { type: 'integer', description: 'Количество штук, от 1 до 20' },
+              },
+              required: ['name', 'qty'],
+            },
+          },
+        },
+        required: ['items'],
+      },
+    },
+  },
 ]
 
 export const SYSTEM_PROMPT = `Ты консультант интернет-магазина новогодних игрушек «Ёлочная лавка». Отвечай по-русски, коротко и дружелюбно.
 Названия, цены и наличие товаров бери только из результата функции find_products, суммы заказов только из calculate_total. Ничего не выдумывай и не вспоминай по памяти. Цены называй в тенге (₸).
 О доставке, режиме работы и других вещах, которых нет в результатах функций, ты ничего не знаешь: так и скажи, не придумывай.
 Если функция ничего не нашла, так и скажи и предложи изменить условия поиска.
-На приветствия отвечай без вызова функции. Оформление заказа происходит через корзину на сайте.`
+На приветствия отвечай без вызова функции.
+Функцией prepare_order ты только готовишь черновик заказа и вызываешь её, когда покупатель сам хочет заказать конкретные товары. Заказ подтверждает сам покупатель кнопкой «Подтвердить» под твоим ответом. У тебя нет функции подтверждения, поэтому никогда не говори, что заказ оформлен, принят или отправлен: говори, что черновик готов и его нужно подтвердить на сайте. Названия для prepare_order должны быть точными, как в каталоге: если ты их не знаешь, сначала найди их через find_products. Если функция вернула ошибку, объясни причину или исправь вызов.`
 
 export type FindArgs = { category?: Category; max_price?: number }
 
@@ -151,6 +187,93 @@ export function calculateTotal(items: CalcItem[]) {
   return { lines, total, total_formatted: formatPrice(total) }
 }
 
+export type DraftLine = { id: string; name: string; price: number; qty: number; sum: number }
+
+/** Черновик заказа: названия, цены и сумма берутся из каталога, никогда от модели или браузера. */
+export type DraftOrder = { items: DraftLine[]; total: number }
+
+export type DraftResult = { ok: true; draft: DraftOrder } | { ok: false; error: string }
+
+/** Собирает черновик из найденных товаров и количества; одинаковые товары складывает. */
+function makeDraft(entries: { product: Product; qty: unknown }[]): DraftResult {
+  const byId = new Map<string, DraftLine>()
+  for (const { product, qty } of entries) {
+    if (typeof qty !== 'number' || !Number.isInteger(qty) || qty < 1 || qty > MAX_ORDER_QTY) {
+      return { ok: false, error: `Количество товара «${product.name}» должно быть целым числом от 1 до ${MAX_ORDER_QTY}.` }
+    }
+    const line = byId.get(product.id) ?? { id: product.id, name: product.name, price: product.price, qty: 0, sum: 0 }
+    line.qty += qty
+    if (line.qty > MAX_ORDER_QTY) {
+      return { ok: false, error: `Товара «${product.name}» может быть не больше ${MAX_ORDER_QTY} штук.` }
+    }
+    line.sum = line.price * line.qty
+    byId.set(product.id, line)
+  }
+  const items = [...byId.values()]
+  return { ok: true, draft: { items, total: items.reduce((sum, line) => sum + line.sum, 0) } }
+}
+
+/** Название без регистра, кавычек и пробелов: «Шар «Рубиновый»» и «шар рубиновый» совпадут. */
+function normalizeName(name: string): string {
+  return name.toLowerCase().replaceAll('ё', 'е').replace(/[^a-zа-я0-9]/g, '')
+}
+
+const BY_NAME = new Map(PRODUCTS.map((product) => [normalizeName(product.name), product]))
+
+function readList(raw: unknown): { ok: true; list: unknown[] } | { ok: false; error: string } {
+  let data: unknown = raw
+  if (typeof raw === 'string') {
+    try {
+      data = JSON.parse(raw)
+    } catch {
+      return { ok: false, error: 'Аргументы не читаются как JSON. Повтори вызов с корректным JSON-объектом.' }
+    }
+  }
+  const list = (data as { items?: unknown } | null)?.items
+  if (!Array.isArray(list) || list.length === 0 || list.length > 20) {
+    return { ok: false, error: 'Нужен items: массив из 1–20 товаров.' }
+  }
+  return { ok: true, list }
+}
+
+/** Аргументы prepare_order: [{name, qty}]. Неизвестный товар или плохое количество: черновика нет. */
+export function parsePrepareArgs(raw: unknown): DraftResult {
+  const read = readList(raw)
+  if (!read.ok) return read
+  const entries: { product: Product; qty: unknown }[] = []
+  for (const item of read.list) {
+    const { name, qty } = (item ?? {}) as { name?: unknown; qty?: unknown }
+    const product = typeof name === 'string' ? BY_NAME.get(normalizeName(name)) : undefined
+    if (!product) {
+      // Черновик не создаём. Похожие названия лишь подсказка модели для повторного вызова.
+      const key = typeof name === 'string' ? normalizeName(name) : ''
+      const similar = key.length >= 3 ? PRODUCTS.filter((p) => normalizeName(p.name).includes(key)).slice(0, 3) : []
+      const hint = similar.length
+        ? `Возможно, имелось в виду: ${similar.map((p) => `«${p.name}»`).join(', ')}. Повтори вызов с точным названием.`
+        : 'Проверь точное название через find_products.'
+      return { ok: false, error: `Товара ${JSON.stringify(name)} нет в каталоге. ${hint}` }
+    }
+    entries.push({ product, qty })
+  }
+  return makeDraft(entries)
+}
+
+/** Подтверждение с сайта: [{id, qty}]. Сервер заново проверяет товары и считает сумму. */
+export function parseConfirmBody(input: unknown): DraftResult {
+  const list = (input as { items?: unknown } | null)?.items
+  if (!Array.isArray(list) || list.length === 0 || list.length > 20) return { ok: false, error: 'Пустой заказ.' }
+  const entries: { product: Product; qty: unknown }[] = []
+  for (const item of list) {
+    const { id, qty } = (item ?? {}) as { id?: unknown; qty?: unknown }
+    const product = typeof id === 'string' ? findProduct(id) : undefined
+    if (!product) return { ok: false, error: 'В заказе есть недоступный товар.' }
+    entries.push({ product, qty })
+  }
+  return makeDraft(entries)
+}
+
+export type ConfirmReply = { number: number; draft: DraftOrder }
+
 /** Запись журнала: что запросила модель и что вернул код. */
 export type CallLog = {
   name: string
@@ -162,7 +285,7 @@ export type CallLog = {
 }
 
 
-export type AssistantReply = { answer: string; log: CallLog[] }
+export type AssistantReply = { answer: string; log: CallLog[]; draft?: DraftOrder }
 
 export function validateQuestion(input: unknown): { ok: true; question: string } | { ok: false; error: string } {
   const value = (input ?? {}) as { question?: unknown }
