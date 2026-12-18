@@ -54,7 +54,7 @@ function runTool(name: string, raw: unknown): ToolRun {
     const parsed = parseCalcArgs(raw)
     if (!parsed.ok) return parsed
     const result = calculateTotal(parsed.args.items)
-    return { ok: true, content: result, summary: `сумма ${formatPrice(result.total)}, позиций: ${result.lines.length}` }
+    return { ok: true, content: result, summary: `сумма ${formatPrice(result.total)}, позиций: ${result.lines.length}${result.discount ? ', скидка' : ''}${result.delivery ? '' : ', доставка бесплатно'}` }
   }
   if (name === 'request_callback') {
     const result = parseCallbackArgs(raw)
@@ -69,6 +69,7 @@ function runTool(name: string, raw: unknown): ToolRun {
         note: 'Это только черновик заявки. Она НЕ отправлена: её подтверждает покупатель кнопкой на сайте.',
         name: callback.name,
         phone: callback.phone,
+        call_time: callback.callTime,
         topic: callback.topic,
       },
     }
@@ -85,6 +86,9 @@ function runTool(name: string, raw: unknown): ToolRun {
         status: 'draft_only',
         note: 'Это только черновик. Заказ НЕ оформлен: его подтверждает покупатель кнопкой на сайте.',
         items: draft.items,
+        subtotal: draft.subtotal,
+        discount: draft.discount,
+        delivery: draft.delivery,
         total: draft.total,
         total_formatted: formatPrice(draft.total),
         needs_review: draft.review,
@@ -112,6 +116,7 @@ export async function assistant(request: Request, env: Env) {
     { role: 'user', content: checked.question },
   ]
   const log: CallLog[] = []
+  let retried = false
   let draft: DraftOrder | undefined
   let callback: CallbackDraft | undefined
 
@@ -126,11 +131,20 @@ export async function assistant(request: Request, env: Env) {
         temperature: 0.3,
         chat_template_kwargs: { enable_thinking: false },
       } as never)
-      const { content, toolCalls } = readChoice(output)
+      const choice = readChoice(output)
+      const { toolCalls } = choice
+      // Служебные пометки модели («thought <channel|>») покупателю не показываем.
+      const content = choice.content.includes('<channel|>') ? choice.content.slice(choice.content.indexOf('<channel|>') + '<channel|>'.length).trim() : choice.content
 
       if (toolCalls.length === 0 || !withTools) {
         // Иногда модель вместо ответа выводит текст вызова функции: такое покупателю не показываем.
         const leaked = /<\|?tool_call/.test(content)
+        if ((leaked || !content) && withTools && !retried) {
+          // Один повтор: просим вызвать функцию как положено или ответить обычным текстом.
+          retried = true
+          messages.push({ role: 'user', content: 'Не выводи служебный текст. Вызови нужную функцию как положено или ответь покупателю обычным текстом.' })
+          continue
+        }
         const answer = !content || leaked ? 'Не получилось обработать запрос. Попробуйте сформулировать иначе, например с точным названием товара.' : content
         const reply: AssistantReply = { answer, log, ...(draft ? { draft } : {}), ...(callback ? { callback } : {}) }
         return Response.json(reply)

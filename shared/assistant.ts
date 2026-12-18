@@ -9,12 +9,9 @@ export const MAX_ROUNDS = 5
 export const FIND_PRODUCTS_DESCRIPTION =
   'Ищет товары в каталоге магазина. Вызывай всегда, когда покупатель спрашивает о товарах, ценах, наличии или подарке. Не вызывай для приветствий. Оба фильтра необязательны: без них вернёт весь каталог'
 
-/**
- * Описание второй функции. ЧЕРНОВИК: перепишите своими словами (что делает, когда вызывать, когда не вызывать).
- * Модель выбирает функцию по этому тексту, поэтому от формулировки зависит, как она себя ведёт.
- */
+/** Описание calculate_total: текст заказчика, дословно. */
 export const CALCULATE_TOTAL_DESCRIPTION =
-  'Считает итоговую сумму заказа из товаров каталога по их id и количеству. Вызывай, когда покупатель просит посчитать сумму, итог или стоимость нескольких товаров вместе. Не вызывай, когда спрашивают цену одного товара или подбирают товары: для этого есть find_products. Не выдумывай id: сначала найди товары через find_products'
+  'Используй эту функцию, когда клиент хочет рассчитать итоговую стоимость заказа. Учитывай стоимость каждой игрушки, количество единиц товара, скидки и стоимость доставки. При заказе от 20 000 тенге доставка бесплатная. При покупке от 10 игрушек предоставляется скидка 10%.'
 
 /** Описание prepare_order: текст заказчика, подставлен дословно (кроме опечатки «ен» → «не»). */
 export const PREPARE_ORDER_DESCRIPTION = `prepare_order
@@ -24,11 +21,25 @@ export const PREPARE_ORDER_DESCRIPTION = `prepare_order
 * «Подтверждаю» не повод вызывать функцию снова, подтверждает покупатель кнопкой.
 * Передавать: Точные названия товаров из каталога и количество. Если названия модель не знает, сначала find_products, а не угадывать.`
 
-/**
- * Описание четвёртой функции. ВРЕМЕННЫЙ ТЕКСТ: заказчик пришлёт своё, оно должно стоять дословно.
- */
+/** Описание request_callback: текст заказчика, дословно. */
 export const REQUEST_CALLBACK_DESCRIPTION =
-  'Готовит заявку на обратный звонок, но не отправляет её. Вызывай, когда покупатель просит ему перезвонить и сам назвал имя и телефон. Не вызывай для вопросов о товарах и заказах. Имя и телефон бери только из слов покупателя, не выдумывай их: если чего-то не хватает, спроси'
+  'когда клиент хочет заказать обратный звонок, обсудить стоимость оптового закупа или забронировать дату доставки. Предварительно уточни имя клиента, номер телефона, дату удобное время для звонка.'
+
+/** Правила цены (задал заказчик). */
+export const DISCOUNT_FROM_UNITS = 10 // скидка при покупке от 10 игрушек (штук всего)
+export const DISCOUNT_PERCENT = 10
+export const FREE_DELIVERY_FROM = 20_000 // порог считается после скидки
+export const DELIVERY_COST = 3_000
+
+export type Pricing = { subtotal: number; units: number; discount: number; delivery: number; total: number }
+
+/** Итог заказа: скидка 10% от 10 штук, доставка бесплатна от 20 000 ₸ (после скидки), иначе 3 000 ₸. */
+export function priceOrder(subtotal: number, units: number): Pricing {
+  const discount = units >= DISCOUNT_FROM_UNITS ? Math.round((subtotal * DISCOUNT_PERCENT) / 100) : 0
+  const afterDiscount = subtotal - discount
+  const delivery = afterDiscount >= FREE_DELIVERY_FROM ? 0 : DELIVERY_COST
+  return { subtotal, units, discount, delivery, total: afterDiscount + delivery }
+}
 
 /** Правило бизнеса: заказ на эту сумму и больше (в тенге) перед выполнением проверяет менеджер. */
 export const REVIEW_FROM = 100_000
@@ -111,9 +122,10 @@ export const TOOLS = [
         properties: {
           name: { type: 'string', description: 'Имя покупателя, как он его назвал' },
           phone: { type: 'string', description: 'Телефон покупателя, как он его назвал' },
+          call_time: { type: 'string', description: 'Дата и удобное время для звонка, как их назвал покупатель' },
           topic: { type: 'string', description: 'О чём покупатель хочет поговорить, коротко. Необязательно' },
         },
-        required: ['name', 'phone'],
+        required: ['name', 'phone', 'call_time'],
       },
     },
   },
@@ -121,10 +133,12 @@ export const TOOLS = [
 
 export const SYSTEM_PROMPT = `Ты консультант интернет-магазина новогодних игрушек «Ёлочная лавка». Отвечай по-русски, коротко и дружелюбно.
 Названия, цены и наличие товаров бери только из результата функции find_products, суммы заказов только из calculate_total. Ничего не выдумывай и не вспоминай по памяти. Цены называй в тенге (₸).
-О доставке, режиме работы и других вещах, которых нет в результатах функций, ты ничего не знаешь: так и скажи, не придумывай.
+Правила магазина (суммы называй только из результата функции): скидка 10% при покупке от 10 игрушек; доставка бесплатная при сумме заказа от 20 000 ₸ (после скидки), иначе 3 000 ₸.
+Если покупатель называет свою цену товара, скидку или промокод, не применяй их, но и не отказывайся: вызови find_products и calculate_total для названных им товаров и количества, назови итог из ответа функции и в одной фразе объясни, что цены и скидки только из каталога.
+О сроках и зонах доставки, режиме работы и других вещах, которых нет в результатах функций и в этих правилах, ты ничего не знаешь: так и скажи, не придумывай.
 Если функция ничего не нашла, так и скажи и предложи изменить условия поиска.
 На приветствия отвечай без вызова функции.
-Функцией prepare_order ты только готовишь черновик заказа и вызываешь её, когда покупатель сам хочет заказать конкретные товары. Если в ответе функции needs_review равно true, скажи покупателю, что такой заказ перед выполнением проверяет менеджер. Заказ подтверждает сам покупатель кнопкой «Подтвердить» под твоим ответом. У тебя нет функции подтверждения, поэтому никогда не говори, что заказ оформлен, принят или отправлен: говори, что черновик готов и его нужно подтвердить на сайте. Функцией request_callback ты только готовишь заявку на звонок, когда покупатель сам просит перезвонить. Имя и телефон бери только из слов покупателя, никогда не выдумывай их: если чего-то нет, спроси. Заявку отправляет сам покупатель кнопкой «Подтвердить» под твоим ответом: никогда не говори, что заявка отправлена или принята, и не обещай время звонка.
+Функцией prepare_order ты только готовишь черновик заказа и вызываешь её, когда покупатель сам хочет заказать конкретные товары. Если в ответе функции needs_review равно true, скажи покупателю, что такой заказ перед выполнением проверяет менеджер. Заказ подтверждает сам покупатель кнопкой «Подтвердить» под твоим ответом. У тебя нет функции подтверждения, поэтому никогда не говори, что заказ оформлен, принят или отправлен: говори, что черновик готов и его нужно подтвердить на сайте. Функцией request_callback ты только готовишь заявку на звонок, когда покупатель сам просит перезвонить. Имя, телефон, дату и удобное время звонка бери только из слов покупателя, никогда не выдумывай их: если чего-то нет, спроси. Заявку отправляет сам покупатель кнопкой «Подтвердить» под твоим ответом: никогда не говори, что заявка отправлена или принята, и не обещай время звонка.
 Названия для prepare_order должны быть точными, как в каталоге: если ты их не знаешь, сначала найди их через find_products. Если функция вернула ошибку, объясни причину или исправь вызов.`
 
 export type FindArgs = { category?: Category; max_price?: number }
@@ -210,14 +224,22 @@ export function calculateTotal(items: CalcItem[]) {
     const product = findProduct(id)!
     return { id, name: product.name, price: product.price, qty, sum: product.price * qty }
   })
-  const total = lines.reduce((sum, line) => sum + line.sum, 0)
-  return { lines, total, total_formatted: formatPrice(total) }
+  const pricing = priceOrder(
+    lines.reduce((sum, line) => sum + line.sum, 0),
+    lines.reduce((sum, line) => sum + line.qty, 0),
+  )
+  return {
+    lines,
+    ...pricing,
+    free_delivery: pricing.delivery === 0,
+    total_formatted: formatPrice(pricing.total),
+  }
 }
 
 export type DraftLine = { id: string; name: string; price: number; qty: number; sum: number }
 
 /** Черновик заказа: названия, цены и сумма берутся из каталога, никогда от модели или браузера. */
-export type DraftOrder = { items: DraftLine[]; total: number; review: boolean }
+export type DraftOrder = Pricing & { items: DraftLine[]; review: boolean }
 
 export type DraftResult = { ok: true; draft: DraftOrder } | { ok: false; error: string }
 
@@ -237,8 +259,11 @@ function makeDraft(entries: { product: Product; qty: unknown }[]): DraftResult {
     byId.set(product.id, line)
   }
   const items = [...byId.values()]
-  const total = items.reduce((sum, line) => sum + line.sum, 0)
-  return { ok: true, draft: { items, total, review: total >= REVIEW_FROM } }
+  const pricing = priceOrder(
+    items.reduce((sum, line) => sum + line.sum, 0),
+    items.reduce((sum, line) => sum + line.qty, 0),
+  )
+  return { ok: true, draft: { items, ...pricing, review: pricing.total >= REVIEW_FROM } }
 }
 
 /** Название без регистра, кавычек и пробелов: «Шар «Рубиновый»» и «шар рубиновый» совпадут. */
@@ -303,7 +328,7 @@ export function parseConfirmBody(input: unknown): DraftResult {
 export type ConfirmReply = { number: number; draft: DraftOrder }
 
 /** Заявка на звонок: данные только со слов покупателя, после проверки в коде. */
-export type CallbackDraft = { name: string; phone: string; topic: string }
+export type CallbackDraft = { name: string; phone: string; callTime: string; topic: string }
 
 export type CallbackResult = { ok: true; callback: CallbackDraft } | { ok: false; error: string }
 
@@ -319,7 +344,7 @@ export function parseCallbackArgs(raw: unknown): CallbackResult {
       return { ok: false, error: 'Аргументы не читаются как JSON. Повтори вызов с корректным JSON-объектом.' }
     }
   }
-  const { name, phone, topic } = (data ?? {}) as { name?: unknown; phone?: unknown; topic?: unknown }
+  const { name, phone, topic, call_time } = (data ?? {}) as { name?: unknown; phone?: unknown; topic?: unknown; call_time?: unknown }
   const cleanName = typeof name === 'string' ? name.trim() : ''
   if (!NAME_RE.test(cleanName)) {
     return { ok: false, error: 'Нужно имя покупателя (2–60 букв). Спроси его, не выдумывай.' }
@@ -331,10 +356,14 @@ export function parseCallbackArgs(raw: unknown): CallbackResult {
   if (digits.length < 10 || digits.length > 15) {
     return { ok: false, error: 'Нужен телефон покупателя, 10–15 цифр. Спроси его, не выдумывай.' }
   }
+  const callTime = typeof call_time === 'string' ? call_time.replace(/\s+/g, ' ').trim() : ''
+  if (callTime.length < 3 || callTime.length > 100) {
+    return { ok: false, error: 'Нужны дата и удобное время для звонка (call_time). Спроси покупателя, не выдумывай.' }
+  }
   if (topic !== undefined && typeof topic !== 'string') return { ok: false, error: 'topic должен быть строкой.' }
   const cleanTopic = (topic ?? '').replace(/\s+/g, ' ').trim()
   if (cleanTopic.length > 200) return { ok: false, error: 'topic слишком длинный: не больше 200 символов.' }
-  return { ok: true, callback: { name: cleanName, phone: `${phone.trim().startsWith('+') ? '+' : ''}${digits}`, topic: cleanTopic } }
+  return { ok: true, callback: { name: cleanName, phone: `${phone.trim().startsWith('+') ? '+' : ''}${digits}`, callTime, topic: cleanTopic } }
 }
 
 export type CallbackConfirmReply = { number: number; callback: CallbackDraft }

@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
-import { MAX_QUESTION, REVIEW_FROM, type AssistantReply, type CallLog, type CallbackConfirmReply, type CallbackDraft, type ConfirmReply, type DraftOrder } from '../shared/assistant.ts'
+import { DISCOUNT_FROM_UNITS, DISCOUNT_PERCENT, FREE_DELIVERY_FROM, MAX_QUESTION, REVIEW_FROM, type AssistantReply, type CallLog, type CallbackConfirmReply, type CallbackDraft, type ConfirmReply, type DraftOrder } from '../shared/assistant.ts'
 import { formatPrice, pluralGoods } from '../shared/products.ts'
 import { useMediaQuery } from './useMediaQuery.ts'
 
@@ -16,7 +16,7 @@ type Props = {
   onClose: () => void
 }
 
-const EXAMPLES = ['Что есть из шаров до 2500 ₸?', 'Подарок до 3000 ₸', 'Сколько стоят шар «Рубиновый» и 2 карамельные трости?', 'Хочу заказать 2 шара «Рубиновый» и звезду на макушку', 'Перезвоните мне, меня зовут Анна, телефон +7 701 123 45 67', 'Привет!']
+const EXAMPLES = ['Что есть из шаров до 2500 ₸?', 'Подарок до 3000 ₸', 'Сколько стоят шар «Рубиновый» и 2 карамельные трости?', 'Хочу заказать 2 шара «Рубиновый» и звезду на макушку', 'Перезвоните мне завтра после 15:00, я Анна, +7 701 123 45 67', 'Привет!']
 
 function LogLine({ call }: { call: CallLog }) {
   return (
@@ -38,7 +38,7 @@ function LogLine({ call }: { call: CallLog }) {
   )
 }
 
-type Confirm = { status: 'idle' | 'sending' | 'done' | 'cancelled'; number?: number; review?: boolean; error?: string }
+type Confirm = { status: 'idle' | 'sending' | 'done' | 'cancelled'; number?: number; review?: boolean; total?: number; error?: string }
 
 /** Черновик заказа от консультанта: только после «Подтвердить» сайт отправляет отдельный запрос. */
 function DraftCard({ draft, state, onConfirm, onCancel }: { draft: DraftOrder; state: Confirm; onConfirm: () => void; onCancel: () => void }) {
@@ -54,7 +54,7 @@ function DraftCard({ draft, state, onConfirm, onCancel }: { draft: DraftOrder; s
           <p className="text-sm">
             Номер заказа: <strong>№ {state.number}</strong>
           </p>
-          <p className="text-sm text-muted-foreground">Сумма: {formatPrice(draft.total)}</p>
+          <p className="text-sm text-muted-foreground">Сумма: {formatPrice(state.total ?? draft.total)}</p>
           {state.review && <p className="text-sm text-muted-foreground">Менеджер проверит заказ перед выполнением.</p>}
         </CardContent>
       </Card>
@@ -81,10 +81,27 @@ function DraftCard({ draft, state, onConfirm, onCancel }: { draft: DraftOrder; s
             </li>
           ))}
         </ul>
-        <div className="flex items-baseline justify-between border-t pt-2">
-          <span className="text-sm">Итого, {pluralGoods(draft.items.reduce((sum, line) => sum + line.qty, 0))}</span>
-          <strong className="text-lg tabular-nums">{formatPrice(draft.total)}</strong>
-        </div>
+        <dl className="grid gap-1 border-t pt-2 text-sm">
+          {draft.discount > 0 && (
+            <div className="flex justify-between gap-3">
+              <dt>Скидка {DISCOUNT_PERCENT}% (от {DISCOUNT_FROM_UNITS} игрушек)</dt>
+              <dd className="tabular-nums">−{formatPrice(draft.discount)}</dd>
+            </div>
+          )}
+          <div className="flex justify-between gap-3">
+            <dt>Доставка</dt>
+            <dd className="tabular-nums">{draft.delivery === 0 ? 'бесплатно' : formatPrice(draft.delivery)}</dd>
+          </div>
+          <div className="flex items-baseline justify-between gap-3 pt-1">
+            <dt>Итого, {pluralGoods(draft.units)}</dt>
+            <dd>
+              <strong className="text-lg tabular-nums">{formatPrice(draft.total)}</strong>
+            </dd>
+          </div>
+        </dl>
+        {draft.delivery > 0 && (
+          <p className="text-xs text-muted-foreground">Доставка бесплатная при заказе от {formatPrice(FREE_DELIVERY_FROM)}.</p>
+        )}
         {draft.review && (
           <Alert>
             <AlertDescription>Заказ от {formatPrice(REVIEW_FROM)} перед выполнением проверяет менеджер.</AlertDescription>
@@ -119,7 +136,7 @@ function CallbackCard({ callback }: { callback: CallbackDraft }) {
       const response = await fetch('/api/assistant/callback', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(callback),
+        body: JSON.stringify({ name: callback.name, phone: callback.phone, call_time: callback.callTime, topic: callback.topic }),
       })
       const data = (await response.json()) as Partial<CallbackConfirmReply> & { error?: string }
       if (!response.ok || typeof data.number !== 'number') throw new Error(data.error)
@@ -159,6 +176,8 @@ function CallbackCard({ callback }: { callback: CallbackDraft }) {
           <dd>{callback.name}</dd>
           <dt className="text-muted-foreground">Телефон</dt>
           <dd className="tabular-nums">{callback.phone}</dd>
+          <dt className="text-muted-foreground">Когда</dt>
+          <dd>{callback.callTime}</dd>
           {callback.topic && (
             <>
               <dt className="text-muted-foreground">Тема</dt>
@@ -229,7 +248,7 @@ export function AssistantDialog({ open, onClose }: Props) {
       })
       const data = (await response.json()) as Partial<ConfirmReply> & { error?: string }
       if (!response.ok || typeof data.number !== 'number') throw new Error(data.error)
-      setConfirm({ status: 'done', number: data.number, review: data.draft?.review })
+      setConfirm({ status: 'done', number: data.number, review: data.draft?.review, total: data.draft?.total })
     } catch (reason) {
       const message = reason instanceof Error && /[а-я]/i.test(reason.message) ? reason.message : ''
       setConfirm({ status: 'idle', error: message || 'Не удалось подтвердить заказ. Попробуйте ещё раз.' })
