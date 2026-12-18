@@ -6,6 +6,7 @@ import {
   TOOLS,
   calculateTotal,
   findProducts,
+  parseCallbackArgs,
   parseCalcArgs,
   parseConfirmBody,
   parseFindArgs,
@@ -13,6 +14,8 @@ import {
   validateQuestion,
   type AssistantReply,
   type CallLog,
+  type CallbackConfirmReply,
+  type CallbackDraft,
   type ConfirmReply,
   type DraftOrder,
 } from '../shared/assistant.ts'
@@ -37,7 +40,7 @@ function readChoice(output: unknown): { content: string; toolCalls: ToolCall[] }
   }
 }
 
-type ToolRun = { ok: true; content: unknown; summary: string; draft?: DraftOrder } | { ok: false; error: string }
+type ToolRun = { ok: true; content: unknown; summary: string; draft?: DraftOrder; callback?: CallbackDraft } | { ok: false; error: string }
 
 /** Проверяет аргументы от модели и выполняет функцию. Здесь код, а не модель, берёт цены и суммы. */
 function runTool(name: string, raw: unknown): ToolRun {
@@ -53,6 +56,23 @@ function runTool(name: string, raw: unknown): ToolRun {
     const result = calculateTotal(parsed.args.items)
     return { ok: true, content: result, summary: `сумма ${formatPrice(result.total)}, позиций: ${result.lines.length}` }
   }
+  if (name === 'request_callback') {
+    const result = parseCallbackArgs(raw)
+    if (!result.ok) return result
+    const { callback } = result
+    return {
+      ok: true,
+      callback,
+      summary: 'заявка на звонок подготовлена',
+      content: {
+        status: 'draft_only',
+        note: 'Это только черновик заявки. Она НЕ отправлена: её подтверждает покупатель кнопкой на сайте.',
+        name: callback.name,
+        phone: callback.phone,
+        topic: callback.topic,
+      },
+    }
+  }
   if (name === 'prepare_order') {
     const result = parsePrepareArgs(raw)
     if (!result.ok) return result
@@ -60,17 +80,18 @@ function runTool(name: string, raw: unknown): ToolRun {
     return {
       ok: true,
       draft,
-      summary: `черновик: позиций ${draft.items.length}, сумма ${formatPrice(draft.total)}`,
+      summary: `черновик: позиций ${draft.items.length}, сумма ${formatPrice(draft.total)}${draft.review ? ', нужна проверка' : ''}`,
       content: {
         status: 'draft_only',
         note: 'Это только черновик. Заказ НЕ оформлен: его подтверждает покупатель кнопкой на сайте.',
         items: draft.items,
         total: draft.total,
         total_formatted: formatPrice(draft.total),
+        needs_review: draft.review,
       },
     }
   }
-  return { ok: false, error: `Неизвестная функция «${name}». Доступны find_products, calculate_total и prepare_order.` }
+  return { ok: false, error: `Неизвестная функция «${name}». Доступны find_products, calculate_total, prepare_order и request_callback.` }
 }
 
 export async function assistant(request: Request, env: Env) {
@@ -92,6 +113,7 @@ export async function assistant(request: Request, env: Env) {
   ]
   const log: CallLog[] = []
   let draft: DraftOrder | undefined
+  let callback: CallbackDraft | undefined
 
   try {
     for (let round = 0; round <= MAX_ROUNDS; round++) {
@@ -110,7 +132,7 @@ export async function assistant(request: Request, env: Env) {
         // Иногда модель вместо ответа выводит текст вызова функции: такое покупателю не показываем.
         const leaked = /<\|?tool_call/.test(content)
         const answer = !content || leaked ? 'Не получилось обработать запрос. Попробуйте сформулировать иначе, например с точным названием товара.' : content
-        const reply: AssistantReply = { answer, log, ...(draft ? { draft } : {}) }
+        const reply: AssistantReply = { answer, log, ...(draft ? { draft } : {}), ...(callback ? { callback } : {}) }
         return Response.json(reply)
       }
 
@@ -134,6 +156,7 @@ export async function assistant(request: Request, env: Env) {
       for (const { id, name, run, sent } of calls) {
         if (run.ok) {
           if (run.draft) draft = run.draft
+          if (run.callback) callback = run.callback
           log.push({ name, arguments: sent, result: run.summary })
           messages.push({ role: 'tool', tool_call_id: id, content: JSON.stringify(run.content) })
         } else {
@@ -168,5 +191,27 @@ export async function confirmOrder(request: Request) {
 
   const number = 100_000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900_000)
   const reply: ConfirmReply = { number, draft: result.draft }
+  return Response.json(reply, { status: 201 })
+}
+
+/**
+ * Подтверждение заявки на звонок: модель не участвует. Сервер заново проверяет данные и выдаёт номер.
+ * Имя и телефон никуда не сохраняются и не пишутся в логи.
+ */
+export async function confirmCallback(request: Request) {
+  const body = await request.text()
+  if (body.length > 2_000) return fail(413, 'Слишком длинный запрос.')
+
+  let input: unknown
+  try {
+    input = JSON.parse(body)
+  } catch {
+    return fail(400, 'Некорректный запрос.')
+  }
+  const result = parseCallbackArgs(input)
+  if (!result.ok) return fail(400, result.error)
+
+  const number = 100_000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900_000)
+  const reply: CallbackConfirmReply = { number, callback: result.callback }
   return Response.json(reply, { status: 201 })
 }

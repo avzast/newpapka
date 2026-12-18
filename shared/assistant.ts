@@ -24,6 +24,15 @@ export const PREPARE_ORDER_DESCRIPTION = `prepare_order
 * «Подтверждаю» не повод вызывать функцию снова, подтверждает покупатель кнопкой.
 * Передавать: Точные названия товаров из каталога и количество. Если названия модель не знает, сначала find_products, а не угадывать.`
 
+/**
+ * Описание четвёртой функции. ВРЕМЕННЫЙ ТЕКСТ: заказчик пришлёт своё, оно должно стоять дословно.
+ */
+export const REQUEST_CALLBACK_DESCRIPTION =
+  'Готовит заявку на обратный звонок, но не отправляет её. Вызывай, когда покупатель просит ему перезвонить и сам назвал имя и телефон. Не вызывай для вопросов о товарах и заказах. Имя и телефон бери только из слов покупателя, не выдумывай их: если чего-то не хватает, спроси'
+
+/** Правило бизнеса: заказ на эту сумму и больше (в тенге) перед выполнением проверяет менеджер. */
+export const REVIEW_FROM = 100_000
+
 /** Максимум штук одного товара в черновике заказа. */
 export const MAX_ORDER_QTY = 20
 
@@ -92,6 +101,22 @@ export const TOOLS = [
       },
     },
   },
+  {
+    type: 'function' as const,
+    function: {
+      name: 'request_callback',
+      description: REQUEST_CALLBACK_DESCRIPTION,
+      parameters: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', description: 'Имя покупателя, как он его назвал' },
+          phone: { type: 'string', description: 'Телефон покупателя, как он его назвал' },
+          topic: { type: 'string', description: 'О чём покупатель хочет поговорить, коротко. Необязательно' },
+        },
+        required: ['name', 'phone'],
+      },
+    },
+  },
 ]
 
 export const SYSTEM_PROMPT = `Ты консультант интернет-магазина новогодних игрушек «Ёлочная лавка». Отвечай по-русски, коротко и дружелюбно.
@@ -99,7 +124,8 @@ export const SYSTEM_PROMPT = `Ты консультант интернет-ма�
 О доставке, режиме работы и других вещах, которых нет в результатах функций, ты ничего не знаешь: так и скажи, не придумывай.
 Если функция ничего не нашла, так и скажи и предложи изменить условия поиска.
 На приветствия отвечай без вызова функции.
-Функцией prepare_order ты только готовишь черновик заказа и вызываешь её, когда покупатель сам хочет заказать конкретные товары. Заказ подтверждает сам покупатель кнопкой «Подтвердить» под твоим ответом. У тебя нет функции подтверждения, поэтому никогда не говори, что заказ оформлен, принят или отправлен: говори, что черновик готов и его нужно подтвердить на сайте. Названия для prepare_order должны быть точными, как в каталоге: если ты их не знаешь, сначала найди их через find_products. Если функция вернула ошибку, объясни причину или исправь вызов.`
+Функцией prepare_order ты только готовишь черновик заказа и вызываешь её, когда покупатель сам хочет заказать конкретные товары. Если в ответе функции needs_review равно true, скажи покупателю, что такой заказ перед выполнением проверяет менеджер. Заказ подтверждает сам покупатель кнопкой «Подтвердить» под твоим ответом. У тебя нет функции подтверждения, поэтому никогда не говори, что заказ оформлен, принят или отправлен: говори, что черновик готов и его нужно подтвердить на сайте. Функцией request_callback ты только готовишь заявку на звонок, когда покупатель сам просит перезвонить. Имя и телефон бери только из слов покупателя, никогда не выдумывай их: если чего-то нет, спроси. Заявку отправляет сам покупатель кнопкой «Подтвердить» под твоим ответом: никогда не говори, что заявка отправлена или принята, и не обещай время звонка.
+Названия для prepare_order должны быть точными, как в каталоге: если ты их не знаешь, сначала найди их через find_products. Если функция вернула ошибку, объясни причину или исправь вызов.`
 
 export type FindArgs = { category?: Category; max_price?: number }
 
@@ -191,7 +217,7 @@ export function calculateTotal(items: CalcItem[]) {
 export type DraftLine = { id: string; name: string; price: number; qty: number; sum: number }
 
 /** Черновик заказа: названия, цены и сумма берутся из каталога, никогда от модели или браузера. */
-export type DraftOrder = { items: DraftLine[]; total: number }
+export type DraftOrder = { items: DraftLine[]; total: number; review: boolean }
 
 export type DraftResult = { ok: true; draft: DraftOrder } | { ok: false; error: string }
 
@@ -211,7 +237,8 @@ function makeDraft(entries: { product: Product; qty: unknown }[]): DraftResult {
     byId.set(product.id, line)
   }
   const items = [...byId.values()]
-  return { ok: true, draft: { items, total: items.reduce((sum, line) => sum + line.sum, 0) } }
+  const total = items.reduce((sum, line) => sum + line.sum, 0)
+  return { ok: true, draft: { items, total, review: total >= REVIEW_FROM } }
 }
 
 /** Название без регистра, кавычек и пробелов: «Шар «Рубиновый»» и «шар рубиновый» совпадут. */
@@ -275,6 +302,43 @@ export function parseConfirmBody(input: unknown): DraftResult {
 
 export type ConfirmReply = { number: number; draft: DraftOrder }
 
+/** Заявка на звонок: данные только со слов покупателя, после проверки в коде. */
+export type CallbackDraft = { name: string; phone: string; topic: string }
+
+export type CallbackResult = { ok: true; callback: CallbackDraft } | { ok: false; error: string }
+
+const NAME_RE = /^[\p{L}][\p{L}\s'’.-]{1,59}$/u
+
+/** Проверяет заявку: аргументы функции и тело запроса подтверждения проходят одну и ту же проверку. */
+export function parseCallbackArgs(raw: unknown): CallbackResult {
+  let data: unknown = raw
+  if (typeof raw === 'string') {
+    try {
+      data = JSON.parse(raw)
+    } catch {
+      return { ok: false, error: 'Аргументы не читаются как JSON. Повтори вызов с корректным JSON-объектом.' }
+    }
+  }
+  const { name, phone, topic } = (data ?? {}) as { name?: unknown; phone?: unknown; topic?: unknown }
+  const cleanName = typeof name === 'string' ? name.trim() : ''
+  if (!NAME_RE.test(cleanName)) {
+    return { ok: false, error: 'Нужно имя покупателя (2–60 букв). Спроси его, не выдумывай.' }
+  }
+  if (typeof phone !== 'string' || !/^\+?[\d\s()-]{10,20}$/.test(phone.trim())) {
+    return { ok: false, error: 'Нужен телефон покупателя, 10–15 цифр. Спроси его, не выдумывай.' }
+  }
+  const digits = phone.replace(/\D/g, '')
+  if (digits.length < 10 || digits.length > 15) {
+    return { ok: false, error: 'Нужен телефон покупателя, 10–15 цифр. Спроси его, не выдумывай.' }
+  }
+  if (topic !== undefined && typeof topic !== 'string') return { ok: false, error: 'topic должен быть строкой.' }
+  const cleanTopic = (topic ?? '').replace(/\s+/g, ' ').trim()
+  if (cleanTopic.length > 200) return { ok: false, error: 'topic слишком длинный: не больше 200 символов.' }
+  return { ok: true, callback: { name: cleanName, phone: `${phone.trim().startsWith('+') ? '+' : ''}${digits}`, topic: cleanTopic } }
+}
+
+export type CallbackConfirmReply = { number: number; callback: CallbackDraft }
+
 /** Запись журнала: что запросила модель и что вернул код. */
 export type CallLog = {
   name: string
@@ -286,7 +350,7 @@ export type CallLog = {
 }
 
 
-export type AssistantReply = { answer: string; log: CallLog[]; draft?: DraftOrder }
+export type AssistantReply = { answer: string; log: CallLog[]; draft?: DraftOrder; callback?: CallbackDraft }
 
 export function validateQuestion(input: unknown): { ok: true; question: string } | { ok: false; error: string } {
   const value = (input ?? {}) as { question?: unknown }

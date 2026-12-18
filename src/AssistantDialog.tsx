@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
-import { MAX_QUESTION, type AssistantReply, type CallLog, type ConfirmReply, type DraftOrder } from '../shared/assistant.ts'
+import { MAX_QUESTION, REVIEW_FROM, type AssistantReply, type CallLog, type CallbackConfirmReply, type CallbackDraft, type ConfirmReply, type DraftOrder } from '../shared/assistant.ts'
 import { formatPrice, pluralGoods } from '../shared/products.ts'
 import { useMediaQuery } from './useMediaQuery.ts'
 
@@ -16,7 +16,7 @@ type Props = {
   onClose: () => void
 }
 
-const EXAMPLES = ['Что есть из шаров до 2500 ₸?', 'Подарок до 3000 ₸', 'Сколько стоят шар «Рубиновый» и 2 карамельные трости?', 'Хочу заказать 2 шара «Рубиновый» и звезду на макушку', 'Привет!']
+const EXAMPLES = ['Что есть из шаров до 2500 ₸?', 'Подарок до 3000 ₸', 'Сколько стоят шар «Рубиновый» и 2 карамельные трости?', 'Хочу заказать 2 шара «Рубиновый» и звезду на макушку', 'Перезвоните мне, меня зовут Анна, телефон +7 701 123 45 67', 'Привет!']
 
 function LogLine({ call }: { call: CallLog }) {
   return (
@@ -38,7 +38,7 @@ function LogLine({ call }: { call: CallLog }) {
   )
 }
 
-type Confirm = { status: 'idle' | 'sending' | 'done' | 'cancelled'; number?: number; error?: string }
+type Confirm = { status: 'idle' | 'sending' | 'done' | 'cancelled'; number?: number; review?: boolean; error?: string }
 
 /** Черновик заказа от консультанта: только после «Подтвердить» сайт отправляет отдельный запрос. */
 function DraftCard({ draft, state, onConfirm, onCancel }: { draft: DraftOrder; state: Confirm; onConfirm: () => void; onCancel: () => void }) {
@@ -50,11 +50,12 @@ function DraftCard({ draft, state, onConfirm, onCancel }: { draft: DraftOrder; s
       <Card>
         <CardContent className="flex flex-col items-center gap-2 py-4 text-center">
           <CircleCheck className="size-10" />
-          <p className="font-semibold">Заказ принят</p>
+          <p className="font-semibold">{state.review ? 'Заказ принят на проверку' : 'Заказ принят'}</p>
           <p className="text-sm">
             Номер заказа: <strong>№ {state.number}</strong>
           </p>
           <p className="text-sm text-muted-foreground">Сумма: {formatPrice(draft.total)}</p>
+          {state.review && <p className="text-sm text-muted-foreground">Менеджер проверит заказ перед выполнением.</p>}
         </CardContent>
       </Card>
     )
@@ -84,6 +85,11 @@ function DraftCard({ draft, state, onConfirm, onCancel }: { draft: DraftOrder; s
           <span className="text-sm">Итого, {pluralGoods(draft.items.reduce((sum, line) => sum + line.qty, 0))}</span>
           <strong className="text-lg tabular-nums">{formatPrice(draft.total)}</strong>
         </div>
+        {draft.review && (
+          <Alert>
+            <AlertDescription>Заказ от {formatPrice(REVIEW_FROM)} перед выполнением проверяет менеджер.</AlertDescription>
+          </Alert>
+        )}
         <p className="text-xs text-muted-foreground">Оплата при получении. Заказ создаётся только после нажатия «Подтвердить».</p>
         {state.error && (
           <Alert variant="destructive">
@@ -95,6 +101,82 @@ function DraftCard({ draft, state, onConfirm, onCancel }: { draft: DraftOrder; s
             {state.status === 'sending' ? 'Отправляем…' : 'Подтвердить'}
           </Button>
           <Button variant="outline" className="h-10" onClick={onCancel} disabled={state.status === 'sending'}>
+            Отменить
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+/** Заявка на звонок от консультанта: отправляется только по кнопке «Подтвердить». */
+function CallbackCard({ callback }: { callback: CallbackDraft }) {
+  const [state, setState] = useState<Confirm>({ status: 'idle' })
+
+  async function send() {
+    setState({ status: 'sending' })
+    try {
+      const response = await fetch('/api/assistant/callback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(callback),
+      })
+      const data = (await response.json()) as Partial<CallbackConfirmReply> & { error?: string }
+      if (!response.ok || typeof data.number !== 'number') throw new Error(data.error)
+      setState({ status: 'done', number: data.number })
+    } catch (reason) {
+      const message = reason instanceof Error && /[а-я]/i.test(reason.message) ? reason.message : ''
+      setState({ status: 'idle', error: message || 'Не удалось отправить заявку. Попробуйте ещё раз.' })
+    }
+  }
+
+  if (state.status === 'cancelled') {
+    return <p className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">Заявка отменена.</p>
+  }
+  if (state.status === 'done') {
+    return (
+      <Card>
+        <CardContent className="flex flex-col items-center gap-2 py-4 text-center">
+          <CircleCheck className="size-10" />
+          <p className="font-semibold">Заявка принята</p>
+          <p className="text-sm">
+            Номер заявки: <strong>№ {state.number}</strong>
+          </p>
+        </CardContent>
+      </Card>
+    )
+  }
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-sm">
+          Заявка на звонок <Badge variant="secondary">не отправлена</Badge>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="grid gap-3">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+          <dt className="text-muted-foreground">Имя</dt>
+          <dd>{callback.name}</dd>
+          <dt className="text-muted-foreground">Телефон</dt>
+          <dd className="tabular-nums">{callback.phone}</dd>
+          {callback.topic && (
+            <>
+              <dt className="text-muted-foreground">Тема</dt>
+              <dd>{callback.topic}</dd>
+            </>
+          )}
+        </dl>
+        <p className="text-xs text-muted-foreground">Заявка отправляется только после нажатия «Подтвердить».</p>
+        {state.error && (
+          <Alert variant="destructive">
+            <AlertDescription>{state.error}</AlertDescription>
+          </Alert>
+        )}
+        <div className="grid grid-cols-2 gap-2">
+          <Button className="h-10" onClick={() => void send()} disabled={state.status === 'sending'}>
+            {state.status === 'sending' ? 'Отправляем…' : 'Подтвердить'}
+          </Button>
+          <Button variant="outline" className="h-10" onClick={() => setState({ status: 'cancelled' })} disabled={state.status === 'sending'}>
             Отменить
           </Button>
         </div>
@@ -128,7 +210,7 @@ export function AssistantDialog({ open, onClose }: Props) {
       })
       const data = (await response.json()) as Partial<AssistantReply> & { error?: string }
       if (!response.ok || typeof data.answer !== 'string') throw new Error(data.error)
-      setReply({ answer: data.answer, log: data.log ?? [], draft: data.draft })
+      setReply({ answer: data.answer, log: data.log ?? [], draft: data.draft, callback: data.callback })
     } catch (reason) {
       const message = reason instanceof Error && /[а-я]/i.test(reason.message) ? reason.message : ''
       setError(message || 'Не удалось связаться с консультантом. Проверьте связь и попробуйте ещё раз.')
@@ -147,7 +229,7 @@ export function AssistantDialog({ open, onClose }: Props) {
       })
       const data = (await response.json()) as Partial<ConfirmReply> & { error?: string }
       if (!response.ok || typeof data.number !== 'number') throw new Error(data.error)
-      setConfirm({ status: 'done', number: data.number })
+      setConfirm({ status: 'done', number: data.number, review: data.draft?.review })
     } catch (reason) {
       const message = reason instanceof Error && /[а-я]/i.test(reason.message) ? reason.message : ''
       setConfirm({ status: 'idle', error: message || 'Не удалось подтвердить заказ. Попробуйте ещё раз.' })
@@ -249,6 +331,8 @@ export function AssistantDialog({ open, onClose }: Props) {
                     onCancel={() => setConfirm({ status: 'cancelled' })}
                   />
                 )}
+
+                {reply.callback && <CallbackCard callback={reply.callback} />}
 
                 <section aria-label="Журнал вызова функции" className="grid gap-2">
                   <h3 className="flex items-center gap-2 text-sm font-semibold">
