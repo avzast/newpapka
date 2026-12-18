@@ -23,12 +23,6 @@ export function Stepper({ qty, name, onChange }: StepperProps) {
   )
 }
 
-/** «1 товар», «2 товара», «5 товаров». */
-export function pluralGoods(n: number): string {
-  const last = n % 10
-  const word = n % 100 >= 11 && n % 100 <= 14 ? 'товаров' : last === 1 ? 'товар' : last >= 2 && last <= 4 ? 'товара' : 'товаров'
-  return `${n} ${word}`
-}
 
 /** Адреса фото товара разных размеров: браузер сам берёт нужный под экран. */
 export function productImage(base: string, sizes: string) {

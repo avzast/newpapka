@@ -8,7 +8,6 @@ import { Label } from '@/components/ui/label'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
 import { MAX_QUESTION, type AssistantReply, type CallLog } from '../shared/assistant.ts'
-import { pluralGoods } from './ui.tsx'
 import { useMediaQuery } from './useMediaQuery.ts'
 
 type Props = {
@@ -16,7 +15,7 @@ type Props = {
   onClose: () => void
 }
 
-const EXAMPLES = ['Что есть из шаров до 2500 ₸?', 'Подарок до 3000 ₸', 'Какие бывают гирлянды?', 'Привет!']
+const EXAMPLES = ['Что есть из шаров до 2500 ₸?', 'Подарок до 3000 ₸', 'Сколько стоят шар «Рубиновый» и 2 карамельные трости?', 'Привет!']
 
 function LogLine({ call }: { call: CallLog }) {
   return (
@@ -27,11 +26,11 @@ function LogLine({ call }: { call: CallLog }) {
       <p className="break-all text-muted-foreground">
         Аргументы: <code className="font-mono text-foreground">{call.arguments}</code>
       </p>
-      {call.found === null ? (
-        <p className="text-destructive">Ошибка аргументов: {call.error}</p>
+      {call.result === null ? (
+        <p className="text-destructive">Ошибка: {call.error}</p>
       ) : (
         <p className="text-muted-foreground">
-          Код вернул: <strong className="text-foreground">{pluralGoods(call.found)}</strong>
+          Код вернул: <strong className="text-foreground">{call.result}</strong>
         </p>
       )}
     </li>

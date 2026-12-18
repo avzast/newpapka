@@ -129,3 +129,10 @@ export function findProduct(id: string): Product | undefined {
 export function formatPrice(value: number): string {
   return `${value.toLocaleString('ru-RU')} ₸`
 }
+
+/** «1 товар», «2 товара», «5 товаров». */
+export function pluralGoods(n: number): string {
+  const last = n % 10
+  const word = n % 100 >= 11 && n % 100 <= 14 ? 'товаров' : last === 1 ? 'товар' : last >= 2 && last <= 4 ? 'товара' : 'товаров'
+  return `${n} ${word}`
+}

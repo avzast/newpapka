@@ -1,9 +1,12 @@
+import { pluralGoods, formatPrice } from '../shared/products.ts'
 import {
   MAX_ROUNDS,
   MODEL,
   SYSTEM_PROMPT,
   TOOLS,
+  calculateTotal,
   findProducts,
+  parseCalcArgs,
   parseFindArgs,
   validateQuestion,
   type AssistantReply,
@@ -28,6 +31,25 @@ function readChoice(output: unknown): { content: string; toolCalls: ToolCall[] }
     content: typeof message?.content === 'string' ? message.content.trim() : '',
     toolCalls: Array.isArray(message?.tool_calls) ? (message.tool_calls as ToolCall[]) : [],
   }
+}
+
+type ToolRun = { ok: true; content: unknown; summary: string } | { ok: false; error: string }
+
+/** Проверяет аргументы от модели и выполняет функцию. Здесь код, а не модель, берёт цены и суммы. */
+function runTool(name: string, raw: unknown): ToolRun {
+  if (name === 'find_products') {
+    const parsed = parseFindArgs(raw)
+    if (!parsed.ok) return parsed
+    const products = findProducts(parsed.args)
+    return { ok: true, content: { count: products.length, products }, summary: pluralGoods(products.length) }
+  }
+  if (name === 'calculate_total') {
+    const parsed = parseCalcArgs(raw)
+    if (!parsed.ok) return parsed
+    const result = calculateTotal(parsed.args.items)
+    return { ok: true, content: result, summary: `сумма ${formatPrice(result.total)}, позиций: ${result.lines.length}` }
+  }
+  return { ok: false, error: `Неизвестная функция «${name}». Доступны find_products и calculate_total.` }
 }
 
 export async function assistant(request: Request, env: Env) {
@@ -72,10 +94,10 @@ export async function assistant(request: Request, env: Env) {
         const id = call.id || `call_${round}_${index}`
         const name = call.function?.name ?? ''
         const raw = call.function?.arguments
-        const parsed = name === 'find_products' ? parseFindArgs(raw) : { ok: false as const, error: `Неизвестная функция «${name}». Доступна только find_products.` }
-        const unreadable = typeof raw === 'string' && !parsed.ok && /JSON/.test(parsed.error)
+        const run = runTool(name, raw)
+        const unreadable = typeof raw === 'string' && !run.ok && /JSON/.test(run.error)
         const sent = unreadable ? '{}' : typeof raw === 'string' ? raw : JSON.stringify(raw ?? {})
-        return { id, name, parsed, sent }
+        return { id, name, run, sent }
       })
 
       messages.push({
@@ -84,14 +106,13 @@ export async function assistant(request: Request, env: Env) {
         tool_calls: calls.map(({ id, name, sent }) => ({ id, type: 'function' as const, function: { name, arguments: sent } })),
       })
 
-      for (const { id, name, parsed, sent } of calls) {
-        if (parsed.ok) {
-          const products = findProducts(parsed.args)
-          log.push({ name, arguments: sent, found: products.length })
-          messages.push({ role: 'tool', tool_call_id: id, content: JSON.stringify({ count: products.length, products }) })
+      for (const { id, name, run, sent } of calls) {
+        if (run.ok) {
+          log.push({ name, arguments: sent, result: run.summary })
+          messages.push({ role: 'tool', tool_call_id: id, content: JSON.stringify(run.content) })
         } else {
-          log.push({ name, arguments: sent, found: null, error: parsed.error })
-          messages.push({ role: 'tool', tool_call_id: id, content: JSON.stringify({ error: parsed.error }) })
+          log.push({ name, arguments: sent, result: null, error: run.error })
+          messages.push({ role: 'tool', tool_call_id: id, content: JSON.stringify({ error: run.error }) })
         }
       }
     }
