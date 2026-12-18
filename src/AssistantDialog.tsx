@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
 import { MAX_QUESTION, type AssistantReply, type CallLog, type ConfirmReply, type DraftOrder } from '../shared/assistant.ts'
-import { formatPrice } from '../shared/products.ts'
+import { formatPrice, pluralGoods } from '../shared/products.ts'
 import { useMediaQuery } from './useMediaQuery.ts'
 
 type Props = {
@@ -71,16 +71,20 @@ function DraftCard({ draft, state, onConfirm, onCancel }: { draft: DraftOrder; s
           {draft.items.map((line) => (
             <li key={line.id} className="flex justify-between gap-3">
               <span>
-                {line.name} × {line.qty}
+                {line.name}
+                <span className="block text-xs text-muted-foreground">
+                  {formatPrice(line.price)} × {line.qty} шт.
+                </span>
               </span>
               <span className="tabular-nums">{formatPrice(line.sum)}</span>
             </li>
           ))}
         </ul>
         <div className="flex items-baseline justify-between border-t pt-2">
-          <span className="text-sm">Итого</span>
+          <span className="text-sm">Итого, {pluralGoods(draft.items.reduce((sum, line) => sum + line.qty, 0))}</span>
           <strong className="text-lg tabular-nums">{formatPrice(draft.total)}</strong>
         </div>
+        <p className="text-xs text-muted-foreground">Оплата при получении. Заказ создаётся только после нажатия «Подтвердить».</p>
         {state.error && (
           <Alert variant="destructive">
             <AlertDescription>{state.error}</AlertDescription>
