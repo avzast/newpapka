@@ -2,6 +2,22 @@ import { findProduct } from './products.ts'
 
 export const MAX_QTY = 99
 
+/** Правила цены (задал заказчик). */
+export const DISCOUNT_FROM_UNITS = 10 // скидка при покупке от 10 игрушек (штук всего)
+export const DISCOUNT_PERCENT = 10
+export const FREE_DELIVERY_FROM = 20_000 // порог считается после скидки
+export const DELIVERY_COST = 3_000
+
+export type Pricing = { subtotal: number; units: number; discount: number; delivery: number; total: number }
+
+/** Итог заказа: скидка 10% от 10 штук, доставка бесплатна от 20 000 ₸ (после скидки), иначе 3 000 ₸. */
+export function priceOrder(subtotal: number, units: number): Pricing {
+  const discount = units >= DISCOUNT_FROM_UNITS ? Math.round((subtotal * DISCOUNT_PERCENT) / 100) : 0
+  const afterDiscount = subtotal - discount
+  const delivery = afterDiscount >= FREE_DELIVERY_FROM ? 0 : DELIVERY_COST
+  return { subtotal, units, discount, delivery, total: afterDiscount + delivery }
+}
+
 export type OrderRequest = {
   name: string
   phone: string
@@ -48,6 +64,10 @@ export function validateOrder(input: unknown): Result {
     items.push({ id: product.id, name: product.name, price: product.price, qty })
   }
 
-  const total = items.reduce((sum, item) => sum + item.price * item.qty, 0)
+  // Сумма заказа с учётом скидки и доставки, как её видит покупатель в корзине.
+  const { total } = priceOrder(
+    items.reduce((sum, item) => sum + item.price * item.qty, 0),
+    items.reduce((sum, item) => sum + item.qty, 0),
+  )
   return { ok: true, order: { name, phone, address, comment, items, total } }
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Bot, CircleCheck, RotateCcw, Send } from 'lucide-react'
+import { Bot, CircleCheck, RotateCcw, Send, ShoppingBag } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -7,13 +7,17 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
-import { DISCOUNT_FROM_UNITS, DISCOUNT_PERCENT, FREE_DELIVERY_FROM, MAX_HISTORY, MAX_QUESTION, REVIEW_FROM, type AssistantReply, type CallLog, type CallbackConfirmReply, type CallbackDraft, type ConfirmReply, type DraftOrder, type HistoryMessage } from '../shared/assistant.ts'
+import { DISCOUNT_FROM_UNITS, DISCOUNT_PERCENT, FREE_DELIVERY_FROM, MAX_HISTORY, MAX_QUESTION, REVIEW_FROM, type AssistantReply, type CallLog, type CallbackConfirmReply, type CallbackDraft, type DraftOrder, type HistoryMessage } from '../shared/assistant.ts'
 import { formatPrice, pluralGoods } from '../shared/products.ts'
 import { useMediaQuery } from './useMediaQuery.ts'
 
 type Props = {
   open: boolean
   onClose: () => void
+  /** Кладёт товары черновика в корзину сайта. */
+  onAddToCart: (items: { id: string; qty: number }[]) => void
+  /** Закрывает консультанта и открывает корзину. */
+  onOpenCart: () => void
 }
 
 const EXAMPLES = ['Что есть из шаров до 2500 ₸?', 'Подарок до 3000 ₸', 'Сколько стоят шар «Рубиновый» и 2 карамельные трости?', 'Хочу заказать 2 шара «Рубиновый» и звезду на макушку', 'Перезвоните мне завтра после 15:00, я Анна, +7 701 123 45 67', 'Привет!']
@@ -38,10 +42,22 @@ function LogLine({ call }: { call: CallLog }) {
   )
 }
 
-type Confirm = { status: 'idle' | 'sending' | 'done' | 'cancelled'; number?: number; review?: boolean; total?: number; error?: string }
+type Confirm = { status: 'idle' | 'sending' | 'done' | 'cancelled'; number?: number; error?: string }
 
-/** Черновик заказа от консультанта: только после «Подтвердить» сайт отправляет отдельный запрос. */
-function DraftCard({ draft, state, onConfirm, onCancel }: { draft: DraftOrder; state: Confirm; onConfirm: () => void; onCancel: () => void }) {
+/** Черновик заказа от консультанта: товары попадают в корзину только по кнопке «Добавить в корзину». */
+function DraftCard({
+  draft,
+  state,
+  onConfirm,
+  onCancel,
+  onOpenCart,
+}: {
+  draft: DraftOrder
+  state: Confirm
+  onConfirm: () => void
+  onCancel: () => void
+  onOpenCart: () => void
+}) {
   if (state.status === 'cancelled') {
     return <p className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">Черновик отменён.</p>
   }
@@ -50,12 +66,13 @@ function DraftCard({ draft, state, onConfirm, onCancel }: { draft: DraftOrder; s
       <Card>
         <CardContent className="flex flex-col items-center gap-2 py-4 text-center">
           <CircleCheck className="size-10" />
-          <p className="font-semibold">{state.review ? 'Заказ принят на проверку' : 'Заказ принят'}</p>
-          <p className="text-sm">
-            Номер заказа: <strong>№ {state.number}</strong>
+          <p className="font-semibold">Добавлено в корзину</p>
+          <p className="text-sm text-muted-foreground">
+            {pluralGoods(draft.units)}. Заказ оформляется в корзине: там нужно указать имя, телефон и адрес.
           </p>
-          <p className="text-sm text-muted-foreground">Сумма: {formatPrice(state.total ?? draft.total)}</p>
-          {state.review && <p className="text-sm text-muted-foreground">Менеджер проверит заказ перед выполнением.</p>}
+          <Button className="h-10" onClick={onOpenCart}>
+            <ShoppingBag /> Открыть корзину
+          </Button>
         </CardContent>
       </Card>
     )
@@ -107,17 +124,12 @@ function DraftCard({ draft, state, onConfirm, onCancel }: { draft: DraftOrder; s
             <AlertDescription>Заказ от {formatPrice(REVIEW_FROM)} перед выполнением проверяет менеджер.</AlertDescription>
           </Alert>
         )}
-        <p className="text-xs text-muted-foreground">Оплата при получении. Заказ создаётся только после нажатия «Подтвердить».</p>
-        {state.error && (
-          <Alert variant="destructive">
-            <AlertDescription>{state.error}</AlertDescription>
-          </Alert>
-        )}
+        <p className="text-xs text-muted-foreground">Оплата при получении. Товары попадут в корзину только после нажатия «Добавить в корзину», заказ оформляется там.</p>
         <div className="grid grid-cols-2 gap-2">
-          <Button className="h-10" onClick={onConfirm} disabled={state.status === 'sending'}>
-            {state.status === 'sending' ? 'Отправляем…' : 'Подтвердить'}
+          <Button className="h-10" onClick={onConfirm}>
+            <ShoppingBag /> Добавить в корзину
           </Button>
-          <Button variant="outline" className="h-10" onClick={onCancel} disabled={state.status === 'sending'}>
+          <Button variant="outline" className="h-10" onClick={onCancel}>
             Отменить
           </Button>
         </div>
@@ -207,7 +219,7 @@ function CallbackCard({ callback }: { callback: CallbackDraft }) {
 /** Один обмен репликами: вопрос покупателя, ответ консультанта и состояние кнопки подтверждения черновика. */
 type Turn = { id: number; asked: string; reply: AssistantReply; confirm: Confirm }
 
-export function AssistantDialog({ open, onClose }: Props) {
+export function AssistantDialog({ open, onClose, onAddToCart, onOpenCart }: Props) {
   const desktop = useMediaQuery('(min-width: 768px)')
   const [question, setQuestion] = useState('')
   const [turns, setTurns] = useState<Turn[]>([])
@@ -264,21 +276,10 @@ export function AssistantDialog({ open, onClose }: Props) {
     setTurns((list) => list.map((turn) => (turn.id === id ? { ...turn, confirm } : turn)))
   }
 
-  async function confirmDraft(id: number, draft: DraftOrder) {
-    setConfirm(id, { status: 'sending' })
-    try {
-      const response = await fetch('/api/assistant/confirm', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ items: draft.items.map(({ id, qty }) => ({ id, qty })) }),
-      })
-      const data = (await response.json()) as Partial<ConfirmReply> & { error?: string }
-      if (!response.ok || typeof data.number !== 'number') throw new Error(data.error)
-      setConfirm(id, { status: 'done', number: data.number, review: data.draft?.review, total: data.draft?.total })
-    } catch (reason) {
-      const message = reason instanceof Error && /[а-я]/i.test(reason.message) ? reason.message : ''
-      setConfirm(id, { status: 'idle', error: message || 'Не удалось подтвердить заказ. Попробуйте ещё раз.' })
-    }
+  /** Черновик собран сервером по каталогу: id и количество кладём в корзину сайта. Повторно добавить нельзя, пока карточка в состоянии «готово». */
+  function addDraftToCart(id: number, draft: DraftOrder) {
+    onAddToCart(draft.items.map(({ id: productId, qty }) => ({ id: productId, qty })))
+    setConfirm(id, { status: 'done' })
   }
 
   function reset() {
@@ -339,8 +340,9 @@ export function AssistantDialog({ open, onClose }: Props) {
                   <DraftCard
                     draft={turn.reply.draft}
                     state={turn.confirm}
-                    onConfirm={() => void confirmDraft(turn.id, turn.reply.draft!)}
+                    onConfirm={() => addDraftToCart(turn.id, turn.reply.draft!)}
                     onCancel={() => setConfirm(turn.id, { status: 'cancelled' })}
+                    onOpenCart={onOpenCart}
                   />
                 )}
 

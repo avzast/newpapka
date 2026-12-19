@@ -281,7 +281,15 @@ function App() {
 
       {assistantMounted && (
         <Suspense fallback={null}>
-          <AssistantDialog open={assistantOpen} onClose={() => setAssistantOpen(false)} />
+          <AssistantDialog
+            open={assistantOpen}
+            onClose={() => setAssistantOpen(false)}
+            onAddToCart={cart.addMany}
+            onOpenCart={() => {
+              setAssistantOpen(false)
+              setCartOpen(true)
+            }}
+          />
         </Suspense>
       )}
 

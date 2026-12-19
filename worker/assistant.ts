@@ -84,7 +84,7 @@ function runTool(name: string, raw: unknown): ToolRun {
       summary: `черновик: позиций ${draft.items.length}, сумма ${formatPrice(draft.total)}${draft.review ? ', нужна проверка' : ''}`,
       content: {
         status: 'draft_only',
-        note: 'Это только черновик. Заказ НЕ оформлен: его подтверждает покупатель кнопкой на сайте.',
+        note: 'Это только черновик. Заказ НЕ оформлен и в корзине его нет: покупатель сам добавляет товары в корзину кнопкой на сайте и оформляет заказ там.',
         items: draft.items,
         subtotal: draft.subtotal,
         discount: draft.discount,

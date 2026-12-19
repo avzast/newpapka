@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
+import { DISCOUNT_FROM_UNITS, DISCOUNT_PERCENT, FREE_DELIVERY_FROM } from '../shared/order.ts'
 import { formatPrice } from '../shared/products.ts'
 import { Stepper, productThumb } from './ui.tsx'
 import type { useCart } from './useCart.ts'
@@ -97,10 +98,33 @@ export function CartDialog({ cart, open, onClose }: Props) {
                 ))}
               </ul>
 
-              <div className="flex items-baseline justify-between py-4">
-                <span>Итого</span>
-                <strong className="text-xl font-semibold">{formatPrice(cart.total)}</strong>
-              </div>
+              <dl className="grid gap-1 py-4 text-sm">
+                <div className="flex justify-between gap-3">
+                  <dt>Товары</dt>
+                  <dd className="tabular-nums">{formatPrice(cart.pricing.subtotal)}</dd>
+                </div>
+                {cart.pricing.discount > 0 && (
+                  <div className="flex justify-between gap-3">
+                    <dt>
+                      Скидка {DISCOUNT_PERCENT}% (от {DISCOUNT_FROM_UNITS} игрушек)
+                    </dt>
+                    <dd className="tabular-nums">−{formatPrice(cart.pricing.discount)}</dd>
+                  </div>
+                )}
+                <div className="flex justify-between gap-3">
+                  <dt>Доставка</dt>
+                  <dd className="tabular-nums">{cart.pricing.delivery === 0 ? 'бесплатно' : formatPrice(cart.pricing.delivery)}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 pt-1">
+                  <dt className="text-base">Итого</dt>
+                  <dd>
+                    <strong className="text-xl font-semibold tabular-nums">{formatPrice(cart.pricing.total)}</strong>
+                  </dd>
+                </div>
+              </dl>
+              {cart.pricing.delivery > 0 && (
+                <p className="pb-4 text-xs text-muted-foreground">Доставка бесплатная при заказе от {formatPrice(FREE_DELIVERY_FROM)}.</p>
+              )}
               <Separator className="mb-4" />
 
               <form className="grid gap-4" onSubmit={submit}>
