@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react'
-import { Bot, CircleCheck, Send } from 'lucide-react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Bot, CircleCheck, RotateCcw, Send } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
-import { DISCOUNT_FROM_UNITS, DISCOUNT_PERCENT, FREE_DELIVERY_FROM, MAX_QUESTION, REVIEW_FROM, type AssistantReply, type CallLog, type CallbackConfirmReply, type CallbackDraft, type ConfirmReply, type DraftOrder } from '../shared/assistant.ts'
+import { DISCOUNT_FROM_UNITS, DISCOUNT_PERCENT, FREE_DELIVERY_FROM, MAX_HISTORY, MAX_QUESTION, REVIEW_FROM, type AssistantReply, type CallLog, type CallbackConfirmReply, type CallbackDraft, type ConfirmReply, type DraftOrder, type HistoryMessage } from '../shared/assistant.ts'
 import { formatPrice, pluralGoods } from '../shared/products.ts'
 import { useMediaQuery } from './useMediaQuery.ts'
 
@@ -204,42 +204,68 @@ function CallbackCard({ callback }: { callback: CallbackDraft }) {
   )
 }
 
+/** Один обмен репликами: вопрос покупателя, ответ консультанта и состояние кнопки подтверждения черновика. */
+type Turn = { id: number; asked: string; reply: AssistantReply; confirm: Confirm }
+
 export function AssistantDialog({ open, onClose }: Props) {
   const desktop = useMediaQuery('(min-width: 768px)')
   const [question, setQuestion] = useState('')
-  const [asked, setAsked] = useState('')
-  const [reply, setReply] = useState<AssistantReply | null>(null)
+  const [turns, setTurns] = useState<Turn[]>([])
+  const [pending, setPending] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
-  const [confirm, setConfirm] = useState<Confirm>({ status: 'idle' })
+  const nextId = useRef(1)
+  const endRef = useRef<HTMLDivElement>(null)
+
+  // Новая реплика или ожидание ответа: прокручиваем разговор вниз.
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: 'end' })
+  }, [turns.length, pending, error])
+
+  /** Память консультанта: прошлые вопросы и ответы текстом. Сервер ничего не хранит, история живёт только на этой странице. */
+  function historyForRequest(): HistoryMessage[] {
+    return turns
+      .flatMap((turn): HistoryMessage[] => [
+        { role: 'user', content: turn.asked },
+        { role: 'assistant', content: turn.reply.answer },
+      ])
+      .slice(-MAX_HISTORY)
+  }
 
   async function ask(text: string) {
     const value = text.trim()
     if (!value || loading) return
     setLoading(true)
     setError('')
-    setReply(null)
-    setConfirm({ status: 'idle' })
-    setAsked(value)
+    setPending(value)
+    setQuestion('')
     try {
       const response = await fetch('/api/assistant', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question: value }),
+        body: JSON.stringify({ question: value, history: historyForRequest() }),
       })
       const data = (await response.json()) as Partial<AssistantReply> & { error?: string }
       if (!response.ok || typeof data.answer !== 'string') throw new Error(data.error)
-      setReply({ answer: data.answer, log: data.log ?? [], draft: data.draft, callback: data.callback })
+      const reply: AssistantReply = { answer: data.answer, log: data.log ?? [], draft: data.draft, callback: data.callback }
+      setTurns((list) => [...list, { id: nextId.current++, asked: value, reply, confirm: { status: 'idle' } }])
     } catch (reason) {
       const message = reason instanceof Error && /[а-я]/i.test(reason.message) ? reason.message : ''
       setError(message || 'Не удалось связаться с консультантом. Проверьте связь и попробуйте ещё раз.')
+      // Вопрос не пропадает: возвращаем его в поле, если покупатель за это время ничего не печатал.
+      setQuestion((current) => current || value)
     } finally {
+      setPending('')
       setLoading(false)
     }
   }
 
-  async function confirmDraft(draft: DraftOrder) {
-    setConfirm({ status: 'sending' })
+  function setConfirm(id: number, confirm: Confirm) {
+    setTurns((list) => list.map((turn) => (turn.id === id ? { ...turn, confirm } : turn)))
+  }
+
+  async function confirmDraft(id: number, draft: DraftOrder) {
+    setConfirm(id, { status: 'sending' })
     try {
       const response = await fetch('/api/assistant/confirm', {
         method: 'POST',
@@ -248,11 +274,17 @@ export function AssistantDialog({ open, onClose }: Props) {
       })
       const data = (await response.json()) as Partial<ConfirmReply> & { error?: string }
       if (!response.ok || typeof data.number !== 'number') throw new Error(data.error)
-      setConfirm({ status: 'done', number: data.number, review: data.draft?.review, total: data.draft?.total })
+      setConfirm(id, { status: 'done', number: data.number, review: data.draft?.review, total: data.draft?.total })
     } catch (reason) {
       const message = reason instanceof Error && /[а-я]/i.test(reason.message) ? reason.message : ''
-      setConfirm({ status: 'idle', error: message || 'Не удалось подтвердить заказ. Попробуйте ещё раз.' })
+      setConfirm(id, { status: 'idle', error: message || 'Не удалось подтвердить заказ. Попробуйте ещё раз.' })
     }
+  }
+
+  function reset() {
+    setTurns([])
+    setError('')
+    setQuestion('')
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -264,20 +296,92 @@ export function AssistantDialog({ open, onClose }: Props) {
     <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
       <SheetContent
         side={desktop ? 'right' : 'bottom'}
-        className={desktop ? 'data-[side=right]:sm:max-w-md' : 'max-h-[92dvh] rounded-t-xl'}
+        className={desktop ? 'data-[side=right]:sm:max-w-md' : 'h-[92dvh] rounded-t-xl'}
       >
         <SheetHeader>
           <SheetTitle className="flex items-center gap-2 text-lg">
             <Bot className="size-5" />
             Консультант
           </SheetTitle>
-          <SheetDescription>Подскажет по товарам и ценам. Ищет только в нашем каталоге.</SheetDescription>
+          <SheetDescription>Подскажет по товарам и ценам, помнит ваш разговор. Ищет только в нашем каталоге.</SheetDescription>
         </SheetHeader>
 
-        <div className="grid gap-4 overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-          <form className="grid gap-3" onSubmit={submit}>
+        <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+          <div aria-live="polite" className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto">
+            {turns.length === 0 && !pending && (
+              <div className="grid gap-2">
+                <p className="text-sm text-muted-foreground">Спросите о товарах или выберите пример:</p>
+                <ul className="flex flex-wrap gap-2" aria-label="Примеры вопросов">
+                  {EXAMPLES.map((example) => (
+                    <li key={example}>
+                      <Button type="button" variant="outline" size="sm" className="h-8" disabled={loading} onClick={() => void ask(example)}>
+                        {example}
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {turns.map((turn) => (
+              <div key={turn.id} className="grid gap-3">
+                <p className="ml-auto max-w-[85%] whitespace-pre-line rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground">{turn.asked}</p>
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-sm">Консультант</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <p className="whitespace-pre-line text-sm">{turn.reply.answer}</p>
+                  </CardContent>
+                </Card>
+
+                {turn.reply.draft && (
+                  <DraftCard
+                    draft={turn.reply.draft}
+                    state={turn.confirm}
+                    onConfirm={() => void confirmDraft(turn.id, turn.reply.draft!)}
+                    onCancel={() => setConfirm(turn.id, { status: 'cancelled' })}
+                  />
+                )}
+
+                {turn.reply.callback && <CallbackCard callback={turn.reply.callback} />}
+
+                <section aria-label="Журнал вызова функции" className="grid gap-2">
+                  <h3 className="flex items-center gap-2 text-sm font-semibold">
+                    Журнал
+                    {turn.reply.log.length > 0 && <Badge variant="secondary">вызовов: {turn.reply.log.length}</Badge>}
+                  </h3>
+                  {turn.reply.log.length === 0 ? (
+                    <p className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">без функции</p>
+                  ) : (
+                    <ul className="grid gap-2">
+                      {turn.reply.log.map((call, index) => (
+                        <LogLine key={index} call={call} />
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              </div>
+            ))}
+
+            {pending && (
+              <div className="grid gap-3">
+                <p className="ml-auto max-w-[85%] whitespace-pre-line rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground">{pending}</p>
+                <p className="text-sm text-muted-foreground">Консультант ищет в каталоге, это может занять несколько секунд…</p>
+              </div>
+            )}
+
+            {error && (
+              <Alert variant="destructive">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
+            <div ref={endRef} />
+          </div>
+
+          <form className="grid gap-2 border-t pt-3" onSubmit={submit}>
             <div className="grid gap-1.5">
-              <Label htmlFor="question">Ваш вопрос</Label>
+              <Label htmlFor="question">{turns.length === 0 ? 'Ваш вопрос' : 'Ваш ответ или новый вопрос'}</Label>
               <Textarea
                 id="question"
                 value={question}
@@ -288,7 +392,7 @@ export function AssistantDialog({ open, onClose }: Props) {
                     void ask(question)
                   }
                 }}
-                rows={3}
+                rows={2}
                 maxLength={MAX_QUESTION}
                 placeholder="Например: что подарить до 3000 ₸?"
               />
@@ -296,81 +400,19 @@ export function AssistantDialog({ open, onClose }: Props) {
                 {question.length} / {MAX_QUESTION}
               </p>
             </div>
-            <ul className="flex flex-wrap gap-2" aria-label="Примеры вопросов">
-              {EXAMPLES.map((example) => (
-                <li key={example}>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-8"
-                    disabled={loading}
-                    onClick={() => {
-                      setQuestion(example)
-                      void ask(example)
-                    }}
-                  >
-                    {example}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-            <Button type="submit" size="lg" className="h-11" disabled={loading || question.trim() === ''}>
-              <Send />
-              {loading ? 'Думаем…' : 'Спросить'}
-            </Button>
+            <div className="grid grid-cols-[1fr_auto] gap-2">
+              <Button type="submit" size="lg" className="h-11" disabled={loading || question.trim() === ''}>
+                <Send />
+                {loading ? 'Думаем…' : 'Спросить'}
+              </Button>
+              {turns.length > 0 && (
+                <Button type="button" variant="outline" size="lg" className="h-11" disabled={loading} onClick={reset}>
+                  <RotateCcw />
+                  Новый разговор
+                </Button>
+              )}
+            </div>
           </form>
-
-          {error && (
-            <Alert variant="destructive">
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          )}
-
-          <div aria-live="polite" className="grid gap-4">
-            {loading && <p className="text-sm text-muted-foreground">Консультант ищет в каталоге, это может занять несколько секунд…</p>}
-
-            {reply && (
-              <>
-                <Card>
-                  <CardHeader>
-                    <p className="text-xs text-muted-foreground">Вы: {asked}</p>
-                    <CardTitle className="text-sm">Ответ консультанта</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <p className="whitespace-pre-line text-sm">{reply.answer}</p>
-                  </CardContent>
-                </Card>
-
-                {reply.draft && (
-                  <DraftCard
-                    draft={reply.draft}
-                    state={confirm}
-                    onConfirm={() => void confirmDraft(reply.draft!)}
-                    onCancel={() => setConfirm({ status: 'cancelled' })}
-                  />
-                )}
-
-                {reply.callback && <CallbackCard callback={reply.callback} />}
-
-                <section aria-label="Журнал вызова функции" className="grid gap-2">
-                  <h3 className="flex items-center gap-2 text-sm font-semibold">
-                    Журнал
-                    {reply.log.length > 0 && <Badge variant="secondary">вызовов: {reply.log.length}</Badge>}
-                  </h3>
-                  {reply.log.length === 0 ? (
-                    <p className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">без функции</p>
-                  ) : (
-                    <ul className="grid gap-2">
-                      {reply.log.map((call, index) => (
-                        <LogLine key={index} call={call} />
-                      ))}
-                    </ul>
-                  )}
-                </section>
-              </>
-            )}
-          </div>
         </div>
       </SheetContent>
     </Sheet>

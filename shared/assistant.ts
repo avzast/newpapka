@@ -139,6 +139,7 @@ export const SYSTEM_PROMPT = `Ты консультант интернет-ма�
 Если функция ничего не нашла, так и скажи и предложи изменить условия поиска.
 На приветствия отвечай без вызова функции.
 Функцией prepare_order ты только готовишь черновик заказа и вызываешь её, когда покупатель сам хочет заказать конкретные товары. Если в ответе функции needs_review равно true, скажи покупателю, что такой заказ перед выполнением проверяет менеджер. Заказ подтверждает сам покупатель кнопкой «Подтвердить» под твоим ответом. У тебя нет функции подтверждения, поэтому никогда не говори, что заказ оформлен, принят или отправлен: говори, что черновик готов и его нужно подтвердить на сайте. Функцией request_callback ты только готовишь заявку на звонок, когда покупатель сам просит перезвонить. Имя, телефон, дату и удобное время звонка бери только из слов покупателя, никогда не выдумывай их: если чего-то нет, спроси. Заявку отправляет сам покупатель кнопкой «Подтвердить» под твоим ответом: никогда не говори, что заявка отправлена или принята, и не обещай время звонка.
+Ты помнишь разговор: выше идут прошлые вопросы покупателя и твои ответы. Опирайся на них, когда покупатель говорит «а подешевле», «ещё одну», «эти», «как раньше», «добавь к заказу»; имя, телефон, время звонка и состав заказа, которые покупатель уже называл, заново не спрашивай. Но память нужна только для понимания, о чём речь: цены и суммы из прошлых ответов не повторяй, а каждый раз бери из свежего результата функции. Вызов функции нужен и когда ответ кажется очевидным из истории.
 Названия для prepare_order должны быть точными, как в каталоге: если ты их не знаешь, сначала найди их через find_products. Если функция вернула ошибку, объясни причину или исправь вызов.`
 
 export type FindArgs = { category?: Category; max_price?: number }
@@ -381,10 +382,37 @@ export type CallLog = {
 
 export type AssistantReply = { answer: string; log: CallLog[]; draft?: DraftOrder; callback?: CallbackDraft }
 
-export function validateQuestion(input: unknown): { ok: true; question: string } | { ok: false; error: string } {
-  const value = (input ?? {}) as { question?: unknown }
+/** Память разговора: сервер ничего не хранит, сайт присылает прошлые реплики вместе с новым вопросом. */
+export type HistoryMessage = { role: 'user' | 'assistant'; content: string }
+
+/** Сколько последних реплик (вопросы и ответы вместе) консультант помнит. */
+export const MAX_HISTORY = 12
+/** Длиннее реплика в память не попадает: остаток отрезается. */
+export const MAX_HISTORY_CHARS = 1_500
+
+/** Проверяет присланную историю: чужие роли и пустые реплики отвергаем, лишнее отрезаем. */
+export function parseHistory(raw: unknown): { ok: true; history: HistoryMessage[] } | { ok: false; error: string } {
+  if (raw === undefined || raw === null) return { ok: true, history: [] }
+  if (!Array.isArray(raw)) return { ok: false, error: 'Некорректная история разговора.' }
+  const history: HistoryMessage[] = []
+  for (const item of raw.slice(-MAX_HISTORY)) {
+    const { role, content } = (item ?? {}) as { role?: unknown; content?: unknown }
+    if ((role !== 'user' && role !== 'assistant') || typeof content !== 'string' || !content.trim()) {
+      return { ok: false, error: 'Некорректная история разговора.' }
+    }
+    history.push({ role, content: content.trim().slice(0, MAX_HISTORY_CHARS) })
+  }
+  // Разговор должен начинаться с вопроса покупателя: иначе модель получит ответ без вопроса.
+  while (history[0]?.role === 'assistant') history.shift()
+  return { ok: true, history }
+}
+
+export function validateQuestion(input: unknown): { ok: true; question: string; history: HistoryMessage[] } | { ok: false; error: string } {
+  const value = (input ?? {}) as { question?: unknown; history?: unknown }
   const question = typeof value.question === 'string' ? value.question.trim() : ''
   if (!question) return { ok: false, error: 'Напишите вопрос.' }
   if (question.length > MAX_QUESTION) return { ok: false, error: `Вопрос длиннее ${MAX_QUESTION} символов.` }
-  return { ok: true, question }
+  const history = parseHistory(value.history)
+  if (!history.ok) return history
+  return { ok: true, question, history: history.history }
 }

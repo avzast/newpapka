@@ -100,7 +100,8 @@ function runTool(name: string, raw: unknown): ToolRun {
 
 export async function assistant(request: Request, env: Env) {
   const body = await request.text()
-  if (body.length > 4_000) return fail(413, 'Слишком длинный запрос.')
+  // Вопрос до 500 символов плюс история до 12 реплик по 1500 символов (кириллица в JSON может быть длиннее).
+  if (body.length > 60_000) return fail(413, 'Слишком длинный запрос.')
 
   let input: unknown
   try {
@@ -113,6 +114,7 @@ export async function assistant(request: Request, env: Env) {
 
   const messages: Message[] = [
     { role: 'system', content: SYSTEM_PROMPT },
+    ...checked.history,
     { role: 'user', content: checked.question },
   ]
   const log: CallLog[] = []
