@@ -58,6 +58,11 @@ test('the system prompt tells the model not to repair a bad quantity', () => {
   assert.match(SYSTEM_PROMPT, /минус/)
 })
 
+test('the system prompt forbids saying a product is missing before searching', () => {
+  assert.match(SYSTEM_PROMPT, /Нельзя говорить, что товара или категории нет в каталоге, пока ты не вызвал find_products/)
+  assert.match(SYSTEM_PROMPT, /предложи посчитать остальные/)
+})
+
 test('non-array and unreadable arguments are rejected', () => {
   assert.equal(calc('x').ok, false)
   assert.equal(parseCalcArgs('{not json').ok, false)
