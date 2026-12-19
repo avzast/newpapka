@@ -28,6 +28,8 @@ function App() {
   const [cartOpen, setCartOpen] = useState(false)
   const [cartReady, setCartReady] = useState(false)
   const [assistantOpen, setAssistantOpen] = useState(false)
+  // Один раз открыв консультанта, окно уже не размонтируем: иначе вместе с ним пропадёт диалог.
+  const [assistantMounted, setAssistantMounted] = useState(false)
   const [category, setCategory] = useState<Category | 'Все'>('Все')
 
   useEffect(() => {
@@ -40,6 +42,11 @@ function App() {
     const id = setTimeout(start, 1500)
     return () => clearTimeout(id)
   }, [])
+
+  function openAssistant() {
+    setAssistantMounted(true)
+    setAssistantOpen(true)
+  }
 
   const visible = PRODUCTS.filter((product) => category === 'Все' || product.category === category)
 
@@ -64,7 +71,7 @@ function App() {
               Почему мы
             </Button>
           </nav>
-          <Button variant="outline" className="h-10 px-3" onClick={() => setAssistantOpen(true)} aria-label="Консультант">
+          <Button variant="outline" className="h-10 px-3" onClick={openAssistant} aria-label="Консультант">
             <Bot />
             <span className="hidden min-[400px]:inline">Консультант</span>
           </Button>
@@ -124,7 +131,7 @@ function App() {
                 size="lg"
                 variant="outline"
                 className="h-12 border-white/40 bg-transparent px-6 text-white hover:bg-white/10 hover:text-white"
-                onClick={() => setAssistantOpen(true)}
+                onClick={openAssistant}
               >
                 <Bot /> Консультант
               </Button>
@@ -272,7 +279,7 @@ function App() {
         </Button>
       )}
 
-      {assistantOpen && (
+      {assistantMounted && (
         <Suspense fallback={null}>
           <AssistantDialog open={assistantOpen} onClose={() => setAssistantOpen(false)} />
         </Suspense>
