@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { TOOLS, calculateTotal, parseCalcArgs } from '../shared/assistant.ts'
+import { SYSTEM_PROMPT, TOOLS, calculateTotal, parseCalcArgs } from '../shared/assistant.ts'
 import { PRODUCTS } from '../shared/products.ts'
 
 const calc = (items: unknown) => parseCalcArgs({ items })
@@ -37,6 +37,25 @@ test('bad quantity names the product', () => {
   const result = calc([{ id: 'tree', qty: 0 }])
   assert.equal(result.ok, false)
   if (!result.ok) assert.match(result.error, /Ёлочка нарядная/)
+})
+
+test('quantity errors never carry the id advice, id errors do', () => {
+  for (const qty of [0, -5, 2.5, 100, '3', null]) {
+    const result = calc([{ id: 'ball-ruby', qty }])
+    assert.equal(result.ok, false, `qty ${String(qty)}`)
+    if (!result.ok) {
+      assert.match(result.error, /qty должно быть целым числом от 1 до 99/)
+      assert.doesNotMatch(result.error, /id/)
+    }
+  }
+  const bad = calc([{ id: 'nope', qty: 1 }])
+  assert.equal(bad.ok, false)
+  if (!bad.ok) assert.match(bad.error, /Не придумывай id/)
+})
+
+test('the system prompt tells the model not to repair a bad quantity', () => {
+  assert.match(SYSTEM_PROMPT, /никогда не исправляй его сам/)
+  assert.match(SYSTEM_PROMPT, /минус/)
 })
 
 test('non-array and unreadable arguments are rejected', () => {
