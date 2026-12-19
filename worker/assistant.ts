@@ -147,7 +147,14 @@ export async function assistant(request: Request, env: Env) {
           messages.push({ role: 'user', content: 'Не выводи служебный текст. Вызови нужную функцию как положено или ответь покупателю обычным текстом.' })
           continue
         }
-        const answer = !content || leaked ? 'Не получилось обработать запрос. Попробуйте сформулировать иначе, например с точным названием товара.' : content
+        // Расчёт пробовали, но ни разу не получили сумму от функции: любая сумма в тексте была бы выдумкой.
+        const calcFailed = log.some((entry) => entry.name === 'calculate_total') && !log.some((entry) => entry.name === 'calculate_total' && entry.result !== null)
+        const invented = calcFailed && /₸|тенге|тг/i.test(content)
+        const answer = invented
+          ? 'Не удалось посчитать сумму заказа. Назовите товары точными названиями из каталога и количество, и я попробую снова.'
+          : !content || leaked
+            ? 'Не получилось обработать запрос. Попробуйте сформулировать иначе, например с точным названием товара.'
+            : content
         const reply: AssistantReply = { answer, log, ...(draft ? { draft } : {}), ...(callback ? { callback } : {}) }
         return Response.json(reply)
       }

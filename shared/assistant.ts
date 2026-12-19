@@ -63,7 +63,11 @@ export const TOOLS = [
             items: {
               type: 'object',
               properties: {
-                id: { type: 'string', description: 'id товара из результата find_products' },
+                id: {
+                  type: 'string',
+                  enum: PRODUCTS.map((product) => product.id),
+                  description: `id товара, только из списка. Соответствие id и названий: ${PRODUCTS.map((product) => `${product.id} = ${product.name}`).join('; ')}`,
+                },
                 qty: { type: 'integer', description: 'Количество штук, от 1' },
               },
               required: ['id', 'qty'],
@@ -127,7 +131,7 @@ export const SYSTEM_PROMPT = `Ты консультант интернет-ма�
 На приветствия отвечай без вызова функции.
 Функцией prepare_order ты только готовишь черновик заказа и вызываешь её, когда покупатель сам хочет заказать конкретные товары. Если в ответе функции needs_review равно true, скажи покупателю, что такой заказ перед выполнением проверяет менеджер. Покупатель сам кладёт товары в корзину кнопкой «Добавить в корзину» под твоим ответом и оформляет заказ в корзине. У тебя нет функции оформления, поэтому никогда не говори, что заказ оформлен, принят, отправлен или уже лежит в корзине: говори, что черновик готов, его нужно добавить в корзину кнопкой под ответом и оформить там. Функцией request_callback ты только готовишь заявку на звонок, когда покупатель сам просит перезвонить. Имя, телефон, дату и удобное время звонка бери только из слов покупателя, никогда не выдумывай их: если чего-то нет, спроси. Заявку отправляет сам покупатель кнопкой «Подтвердить» под твоим ответом: никогда не говори, что заявка отправлена или принята, и не обещай время звонка.
 Ты помнишь разговор: выше идут прошлые вопросы покупателя и твои ответы. Опирайся на них, когда покупатель говорит «а подешевле», «ещё одну», «эти», «как раньше», «добавь к заказу»; имя, телефон, время звонка и состав заказа, которые покупатель уже называл, заново не спрашивай. Но память нужна только для понимания, о чём речь: цены и суммы из прошлых ответов не повторяй, а каждый раз бери из свежего результата функции. Вызов функции нужен и когда ответ кажется очевидным из истории.
-Для calculate_total берёшь id только из результата find_products и никогда не придумываешь их по названию: если id нужных товаров ты ещё не получил, сначала вызови find_products без фильтров. Названия для prepare_order должны быть точными, как в каталоге: если ты их не знаешь, сначала найди их через find_products. Если функция вернула ошибку, объясни причину или исправь вызов.`
+Для calculate_total берёшь id только из списка в описании функции (рядом с каждым id указано название) и никогда не придумываешь их по названию, не переводишь и не составляешь сам. Названия для prepare_order должны быть точными, как в каталоге: если ты их не знаешь, сначала найди их через find_products. Если функция вернула ошибку, объясни причину или исправь вызов.`
 
 export type FindArgs = { category?: Category; max_price?: number }
 
@@ -193,18 +197,39 @@ export function parseCalcArgs(raw: unknown): CalcArgsResult {
     return { ok: false, error: 'Нужен items: массив из 1–20 товаров вида {"id": "...", "qty": 1}.' }
   }
   const items: CalcItem[] = []
-  for (const raw of list) {
+  const problems: string[] = []
+  list.forEach((raw, index) => {
     const { id, qty } = (raw ?? {}) as { id?: unknown; qty?: unknown }
-    if (typeof id !== 'string' || !findProduct(id)) {
-      const known = PRODUCTS.map((p) => `${p.id} (${p.name})`).join('; ')
-      return { ok: false, error: `Неизвестный id товара: ${JSON.stringify(id)}. Не придумывай id. Допустимые id: ${known}.` }
+    const position = `Позиция ${index + 1}`
+    const product = typeof id === 'string' ? resolveProduct(id) : undefined
+    if (!product) {
+      problems.push(`${position}: неизвестный id ${JSON.stringify(id)}. ${suggestProducts(id)}`)
+      return
     }
     if (typeof qty !== 'number' || !Number.isInteger(qty) || qty < 1 || qty > MAX_QTY) {
-      return { ok: false, error: `qty должно быть целым числом от 1 до ${MAX_QTY}.` }
+      problems.push(`${position} («${product.name}»): qty должно быть целым числом от 1 до ${MAX_QTY}.`)
+      return
     }
-    items.push({ id, qty })
-  }
+    items.push({ id: product.id, qty })
+  })
+  // Все ошибки сразу: модель исправляет вызов за один повтор, а не по одной позиции за круг.
+  if (problems.length > 0) return { ok: false, error: `${problems.join(' ')} Не придумывай id и не переводи названия: бери id из списка в описании функции.` }
   return { ok: true, args: { items } }
+}
+
+/** Товар по id, а если модель вместо id прислала название («Шар «Рубиновый»»), то по названию. */
+export function resolveProduct(key: string): Product | undefined {
+  const trimmed = key.trim()
+  return findProduct(trimmed) ?? findProduct(trimmed.toLowerCase()) ?? BY_NAME.get(normalizeName(trimmed))
+}
+
+/** Подсказка для ошибки: похожие названия, а если таких нет, весь каталог (пока он короткий). */
+function suggestProducts(key: unknown): string {
+  const normalized = typeof key === 'string' ? normalizeName(key) : ''
+  const similar = normalized.length >= 3 ? PRODUCTS.filter((p) => normalizeName(p.name).includes(normalized)).slice(0, 3) : []
+  const list = similar.length ? similar : PRODUCTS.length <= 30 ? PRODUCTS : []
+  if (list.length === 0) return 'Вызови find_products и возьми id из результата.'
+  return `${similar.length ? 'Возможно, имелось в виду' : 'Допустимые id'}: ${list.map((p) => `${p.id} (${p.name})`).join('; ')}.`
 }
 
 /** Сумма по ценам каталога: цены от модели не принимаются, только id и количество. */
