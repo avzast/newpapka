@@ -389,7 +389,8 @@ export function AssistantDialog({ open, onClose, onAddToCart, onOpenCart }: Prop
                 value={question}
                 onChange={(event) => setQuestion(event.target.value)}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+                  // Enter отправляет, Shift+Enter переносит строку. Во время ввода через IME Enter подтверждает слово, не отправку.
+                  if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                     event.preventDefault()
                     void ask(question)
                   }
@@ -398,8 +399,11 @@ export function AssistantDialog({ open, onClose, onAddToCart, onOpenCart }: Prop
                 maxLength={MAX_QUESTION}
                 placeholder="Например: что подарить до 3000 ₸?"
               />
-              <p className="text-right text-xs text-muted-foreground tabular-nums">
-                {question.length} / {MAX_QUESTION}
+              <p className="flex justify-between gap-2 text-xs text-muted-foreground tabular-nums">
+                <span>Enter — отправить, Shift+Enter — новая строка</span>
+                <span>
+                  {question.length} / {MAX_QUESTION}
+                </span>
               </p>
             </div>
             <div className="grid grid-cols-[1fr_auto] gap-2">
