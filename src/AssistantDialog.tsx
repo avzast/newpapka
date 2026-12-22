@@ -9,6 +9,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Textarea } from '@/components/ui/textarea'
 import { DISCOUNT_FROM_UNITS, DISCOUNT_PERCENT, FREE_DELIVERY_FROM, MAX_HISTORY, MAX_QUESTION, REVIEW_FROM, type AssistantReply, type CallLog, type CallbackConfirmReply, type CallbackDraft, type DraftOrder, type HistoryMessage } from '../shared/assistant.ts'
 import { formatPrice, pluralGoods } from '../shared/products.ts'
+import { browserStore, loadTurns, nextTurnId, saveTurns, type Confirm, type Turn } from './chatStorage.ts'
 import { useMediaQuery } from './useMediaQuery.ts'
 
 type Props = {
@@ -41,8 +42,6 @@ function LogLine({ call }: { call: CallLog }) {
     </li>
   )
 }
-
-type Confirm = { status: 'idle' | 'sending' | 'done' | 'cancelled'; number?: number; error?: string }
 
 /** Черновик заказа от консультанта: товары попадают в корзину только по кнопке «Добавить в корзину». */
 function DraftCard({
@@ -216,25 +215,27 @@ function CallbackCard({ callback }: { callback: CallbackDraft }) {
   )
 }
 
-/** Один обмен репликами: вопрос покупателя, ответ консультанта и состояние кнопки подтверждения черновика. */
-type Turn = { id: number; asked: string; reply: AssistantReply; confirm: Confirm }
-
 export function AssistantDialog({ open, onClose, onAddToCart, onOpenCart }: Props) {
   const desktop = useMediaQuery('(min-width: 768px)')
   const [question, setQuestion] = useState('')
-  const [turns, setTurns] = useState<Turn[]>([])
+  // Переписка хранится на устройстве: при возвращении на сайт она на месте.
+  const [turns, setTurns] = useState<Turn[]>(() => loadTurns(browserStore()))
   const [pending, setPending] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
-  const nextId = useRef(1)
+  const nextId = useRef(nextTurnId(turns))
   const endRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    saveTurns(browserStore(), turns)
+  }, [turns])
 
   // Новая реплика или ожидание ответа: прокручиваем разговор вниз.
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end' })
   }, [turns.length, pending, error])
 
-  /** Память консультанта: прошлые вопросы и ответы текстом. Сервер ничего не хранит, история живёт только на этой странице. */
+  /** Память консультанта: прошлые вопросы и ответы текстом. Сервер ничего не хранит: история лежит в браузере на этом устройстве. */
   function historyForRequest(): HistoryMessage[] {
     return turns
       .flatMap((turn): HistoryMessage[] => [
@@ -304,7 +305,7 @@ export function AssistantDialog({ open, onClose, onAddToCart, onOpenCart }: Prop
             <Bot className="size-5" />
             Консультант
           </SheetTitle>
-          <SheetDescription>Подскажет по товарам и ценам, помнит ваш разговор. Ищет только в нашем каталоге.</SheetDescription>
+          <SheetDescription>Подскажет по товарам и ценам, помнит ваш разговор. Ищет только в нашем каталоге. Переписка хранится в вашем браузере, «Новый разговор» её стирает.</SheetDescription>
         </SheetHeader>
 
         <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
