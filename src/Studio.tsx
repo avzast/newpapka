@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ArrowLeft, Download, Loader2, PencilLine, Sparkles, Undo2, Upload } from 'lucide-react'
+import { ArrowLeft, Download, ListChecks, Loader2, PencilLine, Sparkles, Undo2, Upload } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import type { CheckAnswer } from '../shared/check.ts'
 import { PRODUCTS, type Product } from '../shared/products.ts'
 import { INPUT_SIDE, MAX_PROMPT, versionUrl, type PhotoVersion, type VersionsReply } from '../shared/studio.ts'
 
@@ -92,6 +93,9 @@ function Workspace({ password, product }: { password: string; product: Product }
   const [error, setError] = useState('')
   // Если выбрали другой товар, пока шёл запрос, ответ всё равно сохранится на сервере.
   const busy = useRef(false)
+  // id версии, которую сейчас проверяет модель, и ошибка проверки под её картинкой.
+  const [checking, setChecking] = useState<string | null>(null)
+  const [checkError, setCheckError] = useState<{ id: string; text: string } | null>(null)
 
   useEffect(() => {
     api<VersionsReply>(password, `versions?product=${product.id}`)
@@ -126,6 +130,23 @@ function Workspace({ password, product }: { password: string; product: Product }
     } finally {
       busy.current = false
       setStep(null)
+    }
+  }
+
+  async function check(versionId: string) {
+    setChecking(versionId)
+    setCheckError(null)
+    try {
+      const form = new FormData()
+      form.append('product', product.id)
+      form.append('versionId', versionId)
+      form.append('image', await shrinkSource(product), 'source.jpg')
+      const reply = await api<{ check: CheckAnswer[] }>(password, 'check', { method: 'POST', body: form })
+      setVersions((list) => list?.map((item) => (item.id === versionId ? { ...item, check: reply.check } : item)) ?? null)
+    } catch (cause) {
+      setCheckError({ id: versionId, text: errorText(cause) })
+    } finally {
+      setChecking(null)
     }
   }
 
@@ -210,6 +231,30 @@ function Workspace({ password, product }: { password: string; product: Product }
                     <img src={versionUrl(version.id)} alt={`Версия ${number}: ${version.promptRu}`} loading="lazy" className="aspect-square w-full object-cover" />
                     {published === version.id && <Badge className="absolute top-2 left-2">На сайте</Badge>}
                   </div>
+                  {(version.check || checkError?.id === version.id) && (
+                    <CardContent className="flex flex-col gap-3 text-sm" aria-live="polite">
+                      {checkError?.id === version.id && (
+                        <Alert variant="destructive">
+                          <AlertDescription>{checkError.text}</AlertDescription>
+                        </Alert>
+                      )}
+                      {version.check && (
+                        <ul className="flex flex-col gap-2">
+                          {version.check.map((item) => (
+                            <li key={item.question}>
+                              <p className="text-muted-foreground">{item.question}</p>
+                              <p>
+                                <Badge variant={item.answer === 'да' ? 'secondary' : 'destructive'} className="mr-1.5">
+                                  {item.answer === 'да' ? 'Да' : 'Нет'}
+                                </Badge>
+                                {item.reason}
+                              </p>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </CardContent>
+                  )}
                   <CardHeader>
                     <CardTitle>Версия {number}</CardTitle>
                     <CardDescription className="break-words whitespace-pre-line text-foreground">{version.promptRu}</CardDescription>
@@ -218,6 +263,10 @@ function Workspace({ password, product }: { password: string; product: Product }
                     </CardDescription>
                   </CardHeader>
                   <CardFooter className="mt-auto flex-col gap-2">
+                    <Button variant="outline" className="h-10 w-full" disabled={checking !== null} onClick={() => check(version.id)}>
+                      {checking === version.id ? <Loader2 className="animate-spin" /> : <ListChecks />}
+                      {checking === version.id ? 'Проверяю…' : 'Проверить'}
+                    </Button>
                     <Button variant="outline" className="h-10 w-full" onClick={() => reuse(version.promptRu)}>
                       <PencilLine /> Доработать промпт
                     </Button>

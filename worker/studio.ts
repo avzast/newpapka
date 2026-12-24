@@ -1,5 +1,8 @@
+import questionsFile from '../shared/check-questions.txt?raw'
+import { parseAnswers, parseQuestions } from '../shared/check.ts'
 import { findProduct } from '../shared/products.ts'
 import {
+  CHECK_MODEL,
   IMAGE_MODEL,
   MAX_PROMPT_EN,
   OUTPUT_SIDE,
@@ -132,6 +135,87 @@ async function generate(request: Request, env: Env) {
   return Response.json(version, { status: 201 })
 }
 
+function dataUrl(bytes: Uint8Array, mime: string) {
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return `data:${mime};base64,${btoa(binary)}`
+}
+
+/** Модель сравнивает исходное фото с версией по вопросам из shared/check-questions.txt. */
+async function check(request: Request, env: Env) {
+  if (Number(request.headers.get('content-length')) > MAX_INPUT_BYTES + 20_000) return fail(413, 'Слишком большое фото.')
+  const form = await request.formData().catch(() => null)
+  if (!form) return fail(400, 'Некорректный запрос.')
+  const product = findProduct(String(form.get('product')))
+  const versionId = String(form.get('versionId'))
+  if (!product || !UUID.test(versionId)) return fail(404, 'Нет такой версии.')
+  const original = form.get('image') as File | string | null
+  if (!original || typeof original === 'string' || original.size > MAX_INPUT_BYTES) return fail(400, 'Нет исходного фото.')
+  const originalBytes = new Uint8Array(await original.arrayBuffer())
+  const originalMime = imageType(originalBytes)
+  if (!originalMime) return fail(400, 'Исходное фото не читается.')
+
+  const questions = parseQuestions(questionsFile)
+  if (!questions.length) return fail(500, 'В файле shared/check-questions.txt нет ни одного вопроса.')
+
+  const key = versionPrefix(product.id) + versionId
+  const [version, stored] = await Promise.all([
+    env.PHOTOS.get<PhotoVersion>(key, 'json'),
+    env.PHOTOS.getWithMetadata<{ mime: string }>(imageKey(versionId), 'arrayBuffer'),
+  ])
+  if (!version || !stored.value || !stored.metadata) return fail(404, 'Нет такой версии.')
+
+  const output = (await env.AI.run(CHECK_MODEL, {
+    messages: [
+      {
+        role: 'system',
+        content:
+          'Ты проверяешь фото товара для интернет-магазина. Тебе дают исходное фото, новое фото и вопросы. На каждый вопрос ответь «да» или «нет» и объясни одной короткой фразой по-русски, что именно ты видишь. Суди только по тому, что видно на фото. Ответь JSON вида {"answers":[{"answer":"да","reason":"…"}]}, по одному элементу на каждый вопрос в том же порядке.',
+      },
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: `Товар: ${product.name}. ${product.description}\nИсходное фото:` },
+          { type: 'image_url', image_url: { url: dataUrl(originalBytes, originalMime) } },
+          { type: 'text', text: 'Новое фото:' },
+          { type: 'image_url', image_url: { url: dataUrl(new Uint8Array(stored.value), stored.metadata.mime) } },
+          { type: 'text', text: `Вопросы:\n${questions.map((question, i) => `${i + 1}. ${question}`).join('\n')}` },
+        ],
+      },
+    ],
+    response_format: {
+      type: 'json_schema',
+      json_schema: {
+        name: 'photo_check',
+        schema: {
+          type: 'object',
+          properties: {
+            answers: {
+              type: 'array',
+              minItems: questions.length,
+              maxItems: questions.length,
+              items: {
+                type: 'object',
+                properties: { answer: { type: 'string', enum: ['да', 'нет'] }, reason: { type: 'string' } },
+                required: ['answer', 'reason'],
+              },
+            },
+          },
+          required: ['answers'],
+        },
+      },
+    },
+    max_tokens: 1500,
+    temperature: 0.1,
+    chat_template_kwargs: { enable_thinking: false },
+  } as never)) as { choices?: { message?: { content?: unknown } }[] }
+
+  const answers = parseAnswers(output.choices?.[0]?.message?.content, questions)
+  if (!answers) return fail(502, 'Модель ответила не по форме. Нажмите «Проверить» ещё раз.')
+  await env.PHOTOS.put(key, JSON.stringify({ ...version, check: answers }))
+  return Response.json({ check: answers })
+}
+
 /** versionId: null возвращает на сайт исходное фото. */
 async function publish(request: Request, env: Env) {
   const input = await readJson(request)
@@ -160,6 +244,7 @@ export async function studio(request: Request, env: StudioEnv) {
     if (route === 'GET versions') return await versions(url, env)
     if (route === 'POST translate') return await translate(request, env)
     if (route === 'POST generate') return await generate(request, env)
+    if (route === 'POST check') return await check(request, env)
     if (route === 'POST publish') return await publish(request, env)
   } catch (error) {
     console.error('studio failed', route, error)
