@@ -32,6 +32,14 @@ export type VersionsReply = { versions: PhotoVersion[]; published: string | null
 /** id товара → id версии, которая сейчас показана на сайте вместо исходного фото. */
 export type PublishedPhotos = Record<string, string>
 
+/** Настоящий размер из описания товара («8 см», «8 метров») — по-английски, для модели картинок. */
+export function sizeRule(description: string): string {
+  const centimetres = description.match(/(\d+)\s*см/)
+  const metres = description.match(/(\d+)\s*метр/)
+  const size = centimetres ? `The product is really ${centimetres[1]} cm in size.` : metres ? `The product is really ${metres[1]} metres long.` : ''
+  return `${size} Show it at its true real-life scale compared with furniture, people and other objects.`.trim()
+}
+
 export const versionUrl = (id: string) => `/api/photos/${id}`
 
 export function validatePrompt(value: unknown, max = MAX_PROMPT): { ok: true; prompt: string } | { ok: false; error: string } {
