@@ -6,3 +6,5 @@ Keep the product's exact shape, colour, size of parts and details from the input
 Remove props and other objects of the input photo that are not part of the product, unless the instruction asks for them.
 Show the product only where and in the quantity the instruction asks: no extra copies of it elsewhere in the scene.
 Follow the arrangement in the instruction exactly: what is around, above, behind or next to what.
+Keep the product's own colour as deep and saturated as in the input photo, whatever the new lighting.
+Reflections on glossy surfaces show the new surroundings and bend with the shape of the surface, like in a real mirror.
