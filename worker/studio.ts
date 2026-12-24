@@ -1,3 +1,4 @@
+import basePromptFile from '../shared/base-prompt.txt?raw'
 import questionsFile from '../shared/check-questions.txt?raw'
 import { parseAnswers, parseQuestions } from '../shared/check.ts'
 import { findProduct } from '../shared/products.ts'
@@ -119,7 +120,8 @@ async function generate(request: Request, env: Env) {
   const goal = validatePrompt(form.get('goalRu'))
 
   const input = new FormData()
-  input.append('prompt', en.prompt)
+  // Общие для всех товаров правила идут после просьбы владельца.
+  input.append('prompt', [en.prompt, ...parseQuestions(basePromptFile)].join('\n'))
   input.append('input_image_0', source)
   input.append('width', String(OUTPUT_SIDE))
   input.append('height', String(OUTPUT_SIDE))

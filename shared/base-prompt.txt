@@ -1,0 +1,7 @@
+# Эти правила добавляются к каждому промпту для любого товара. Пишутся по-английски.
+# Строки с # и пустые строки не читаются.
+
+The product from the input photo is clearly visible, in focus and not cut off, at a natural size for the scene.
+Keep the product's exact shape, colour, size of parts and details from the input photo.
+Remove props and other objects of the input photo that are not part of the product, unless the instruction asks for them.
+Show the product only where and in the quantity the instruction asks: no extra copies of it elsewhere in the scene.
