@@ -5,8 +5,11 @@ export const IMAGE_MODEL = '@cf/black-forest-labs/flux-2-klein-4b'
 export const TRANSLATE_MODEL = '@cf/google/gemma-4-26b-a4b-it'
 export const CHECK_MODEL = '@cf/google/gemma-4-26b-a4b-it'
 
-export const MAX_PROMPT = 500
-export const MAX_PROMPT_EN = 2000
+/** С запасом под строки, которые дописывает проверка. */
+export const MAX_PROMPT = 1500
+/** Сколько раз подряд «Создать с проверкой» рисует фото. */
+export const MAX_ATTEMPTS = 3
+export const MAX_PROMPT_EN = 3000
 /** FLUX.2 klein принимает входные фото только меньше 512×512. */
 export const INPUT_SIDE = 511
 /** Сторона готового фото. */

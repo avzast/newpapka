@@ -88,7 +88,7 @@ async function translate(request: Request, env: Env) {
       },
       { role: 'user', content: checked.prompt },
     ],
-    max_tokens: 600,
+    max_tokens: 1200,
     temperature: 0.1,
     chat_template_kwargs: { enable_thinking: false },
   } as never)) as { choices?: { message?: { content?: unknown } }[] }
@@ -133,6 +133,32 @@ async function generate(request: Request, env: Env) {
   await env.PHOTOS.put(imageKey(version.id), bytes, { metadata: { mime } })
   await env.PHOTOS.put(versionPrefix(product.id) + version.id, JSON.stringify(version))
   return Response.json(version, { status: 201 })
+}
+
+/** Одна новая строка промпта по замечанию проверки. Прежние строки модель не трогает: их склеивает код. */
+async function fix(request: Request, env: Env) {
+  const input = await readJson(request)
+  const prompt = validatePrompt(input?.prompt)
+  if (!prompt.ok) return fail(400, prompt.error)
+  const question = String(input?.question ?? '').slice(0, 300)
+  const reason = String(input?.reason ?? '').slice(0, 300)
+  const output = (await env.AI.run(CHECK_MODEL, {
+    messages: [
+      {
+        role: 'system',
+        content:
+          'Ты дорабатываешь промпт для модели, которая редактирует фото товара. Проверка нашла проблему. Напиши ровно одну короткую строку по-русски, которую надо дописать в конец промпта, чтобы исправить именно эту проблему. Всё, что названо в промпте (люди, руки, предметы, место, фон), заказано владельцем: никогда не проси это убрать, даже если проверка считает это лишним. В таком случае напиши, как сделать товар главным, чтобы заказанное не мешало ему и не выглядело его частью. Пиши, что должно быть на фото. Ответь только этой строкой, без кавычек и пояснений.',
+      },
+      { role: 'user', content: `Промпт:\n${prompt.prompt}\n\nВопрос проверки: ${question}\nОтвет: нет. ${reason}` },
+    ],
+    max_tokens: 200,
+    temperature: 0.3,
+    chat_template_kwargs: { enable_thinking: false },
+  } as never)) as { choices?: { message?: { content?: unknown } }[] }
+  const content = output.choices?.[0]?.message?.content
+  const line = typeof content === 'string' ? (content.trim().split('\n')[0] ?? '').replace(/^["«]|["»]$/g, '').trim() : ''
+  if (!line || line.includes('<channel|>')) return fail(502, 'Не получилось дописать строку. Попробуйте ещё раз.')
+  return Response.json({ line: line.slice(0, 200) })
 }
 
 function dataUrl(bytes: Uint8Array, mime: string) {
@@ -245,6 +271,7 @@ export async function studio(request: Request, env: StudioEnv) {
     if (route === 'GET versions') return await versions(url, env)
     if (route === 'POST translate') return await translate(request, env)
     if (route === 'POST generate') return await generate(request, env)
+    if (route === 'POST fix') return await fix(request, env)
     if (route === 'POST check') return await check(request, env)
     if (route === 'POST publish') return await publish(request, env)
   } catch (error) {
