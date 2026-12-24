@@ -1,5 +1,6 @@
 import { validateOrder } from '../shared/order.ts'
 import { assistant, confirmCallback, confirmOrder } from './assistant.ts'
+import { photo, publishedPhotos, studio } from './studio.ts'
 
 function fail(status: number, error: string) {
   return Response.json({ error }, { status })
@@ -53,6 +54,11 @@ export default {
     if (pathname === '/api/assistant') {
       if (request.method !== 'POST') return fail(405, 'Метод не поддерживается.')
       return assistant(request, env)
+    }
+    if (pathname.startsWith('/api/studio/')) return studio(request, env)
+    if (request.method === 'GET') {
+      if (pathname === '/api/photos') return publishedPhotos(env)
+      if (pathname.startsWith('/api/photos/')) return photo(pathname.slice('/api/photos/'.length), env)
     }
     return fail(404, 'Не найдено.')
   },

@@ -8,7 +8,9 @@
 	"main": "worker/index.ts",
 	"compatibility_date": "2026-12-08",
 	"assets": {
-		"not_found_handling": "single-page-application"
+		"not_found_handling": "single-page-application",
+		// API всегда обрабатывает Worker, даже если адрес открыли прямо в браузере
+		"run_worker_first": ["/api/*"]
 	},
 	"d1_databases": [
 		{

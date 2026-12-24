@@ -5,7 +5,8 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { CATEGORIES, PRODUCTS, formatPrice, pluralGoods, type Category } from '../shared/products.ts'
-import { Stepper, productImage } from './ui.tsx'
+import { usePhotos } from './photos.ts'
+import { Stepper } from './ui.tsx'
 import { useCart } from './useCart.ts'
 import { useTheme } from './useTheme.ts'
 
@@ -24,6 +25,7 @@ const BENEFITS = [
 
 function App() {
   const cart = useCart()
+  const photos = usePhotos()
   const { theme, toggle } = useTheme()
   const [cartOpen, setCartOpen] = useState(false)
   const [cartReady, setCartReady] = useState(false)
@@ -153,7 +155,7 @@ function App() {
                     className="group relative block aspect-[4/3] w-full overflow-hidden rounded-xl bg-muted text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:aspect-square"
                   >
                     <img
-                      {...productImage(cover.image, '(min-width: 1024px) 280px, (min-width: 768px) 25vw, 50vw')}
+                      {...photos.image(cover, '(min-width: 1024px) 280px, (min-width: 768px) 25vw, 50vw')}
                       alt=""
                       loading="lazy"
                       decoding="async"
@@ -200,7 +202,7 @@ function App() {
                   <Card className="group w-full gap-3 overflow-hidden pt-0">
                     <div className="relative aspect-square overflow-hidden bg-muted">
                       <img
-                        {...productImage(product.image, '(min-width: 1024px) 270px, (min-width: 768px) 33vw, 50vw')}
+                        {...photos.image(product, '(min-width: 1024px) 270px, (min-width: 768px) 33vw, 50vw')}
                         alt={product.name}
                         loading="lazy"
                         decoding="async"

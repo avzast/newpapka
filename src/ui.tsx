@@ -22,17 +22,3 @@ export function Stepper({ qty, name, onChange }: StepperProps) {
     </div>
   )
 }
-
-
-/** Адреса фото товара разных размеров: браузер сам берёт нужный под экран. */
-export function productImage(base: string, sizes: string) {
-  return {
-    src: `${base}-400.webp`,
-    srcSet: `${base}-400.webp 400w, ${base}-800.webp 800w`,
-    sizes,
-  }
-}
-
-export function productThumb(base: string): string {
-  return `${base}-160.webp`
-}

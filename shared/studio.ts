@@ -1,0 +1,42 @@
+// Общие для страницы и Worker типы и ограничения фотостудии.
+
+export const IMAGE_MODEL = '@cf/black-forest-labs/flux-2-klein-4b'
+export const TRANSLATE_MODEL = '@cf/google/gemma-4-26b-a4b-it'
+
+export const MAX_PROMPT = 500
+export const MAX_PROMPT_EN = 2000
+/** FLUX.2 klein принимает входные фото только меньше 512×512. */
+export const INPUT_SIDE = 511
+/** Сторона готового фото. */
+export const OUTPUT_SIDE = 1024
+
+export type PhotoVersion = {
+  id: string
+  promptRu: string
+  promptEn: string
+  mime: string
+  createdAt: string
+}
+
+export type VersionsReply = { versions: PhotoVersion[]; published: string | null }
+
+/** id товара → id версии, которая сейчас показана на сайте вместо исходного фото. */
+export type PublishedPhotos = Record<string, string>
+
+export const versionUrl = (id: string) => `/api/photos/${id}`
+
+export function validatePrompt(value: unknown, max = MAX_PROMPT): { ok: true; prompt: string } | { ok: false; error: string } {
+  const prompt = typeof value === 'string' ? value.trim() : ''
+  if (!prompt) return { ok: false, error: 'Напишите, что сделать с фото.' }
+  if (prompt.length > max) return { ok: false, error: `Промпт длиннее ${max} символов.` }
+  return { ok: true, prompt }
+}
+
+/** Тип картинки по первым байтам: ответу модели и файлу из формы на слово не верим. */
+export function imageType(bytes: Uint8Array): 'image/jpeg' | 'image/png' | 'image/webp' | null {
+  const starts = (offset: number, signature: number[]) => signature.every((byte, i) => bytes[offset + i] === byte)
+  if (starts(0, [0xff, 0xd8, 0xff])) return 'image/jpeg'
+  if (starts(0, [0x89, 0x50, 0x4e, 0x47])) return 'image/png'
+  if (starts(0, [0x52, 0x49, 0x46, 0x46]) && starts(8, [0x57, 0x45, 0x42, 0x50])) return 'image/webp'
+  return null
+}

@@ -9,7 +9,8 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sh
 import { Textarea } from '@/components/ui/textarea'
 import { DISCOUNT_FROM_UNITS, DISCOUNT_PERCENT, FREE_DELIVERY_FROM } from '../shared/order.ts'
 import { formatPrice } from '../shared/products.ts'
-import { Stepper, productThumb } from './ui.tsx'
+import { usePhotos } from './photos.ts'
+import { Stepper } from './ui.tsx'
 import type { useCart } from './useCart.ts'
 import { useMediaQuery } from './useMediaQuery.ts'
 
@@ -21,6 +22,7 @@ type Props = {
 
 export function CartDialog({ cart, open, onClose }: Props) {
   const desktop = useMediaQuery('(min-width: 768px)')
+  const photos = usePhotos()
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const [orderId, setOrderId] = useState<number | null>(null)
@@ -86,7 +88,7 @@ export function CartDialog({ cart, open, onClose }: Props) {
               <ul>
                 {cart.lines.map(({ product, qty }) => (
                   <li key={product.id} className="flex items-center gap-3 border-b py-3">
-                    <img src={productThumb(product.image)} alt="" width={56} height={56} className="size-14 flex-none rounded-lg bg-muted object-cover" />
+                    <img src={photos.thumb(product)} alt="" width={56} height={56} className="size-14 flex-none rounded-lg bg-muted object-cover" />
                     <div className="min-w-0 flex-1">
                       <p className="text-sm leading-tight">{product.name}</p>
                       <p className="text-sm font-semibold">{formatPrice(product.price * qty)}</p>
