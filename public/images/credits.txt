@@ -1,4 +1,4 @@
-Источники фотографий (Wikimedia Commons). Фото обрезаны и уменьшены.
+Источники фотографий (Wikimedia Commons). Фото обрезаны и уменьшены. Часть фото на сайте и в docs/homework изменена нейросетью FLUX.2 klein (новые фон и сцена); эти версии распространяются по той же лицензии, что и исходное фото.
 
 hero: (399-365) Preparing for Christmas (6478696495).jpg — Sander van der Wel from Netherlands, CC BY-SA 2.0
   https://commons.wikimedia.org/wiki/File:(399-365)_Preparing_for_Christmas_(6478696495).jpg

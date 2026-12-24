@@ -14,14 +14,19 @@ import {
 type StudioEnv = Env & { STUDIO_PASSWORD?: string }
 
 const MAX_INPUT_BYTES = 1_000_000
-/** Предел строки в D1 — 2 МБ. */
-const MAX_OUTPUT_BYTES = 1_900_000
 
 function fail(status: number, error: string) {
   return Response.json({ error }, { status })
 }
 
-const VERSION_FIELDS = 'id, prompt_ru AS promptRu, prompt_en AS promptEn, mime, created_at AS createdAt'
+// Ключи в KV: published — какие фото заменены; image:<id> — картинка;
+// version:<товар>:<id> — промпты версии.
+const PUBLISHED_KEY = 'published'
+const imageKey = (id: string) => `image:${id}`
+const versionPrefix = (productId: string) => `version:${productId}:`
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+
+const readPublished = async (env: Env) => (await env.PHOTOS.get<PublishedPhotos>(PUBLISHED_KEY, 'json')) ?? {}
 
 async function authorized(request: Request, env: StudioEnv) {
   const given = request.headers.get('x-studio-password') ?? ''
@@ -45,28 +50,27 @@ async function readJson(request: Request): Promise<Record<string, unknown> | nul
 
 /** Публичное: какие фото заменены на сайте. */
 export async function publishedPhotos(env: Env) {
-  const { results } = await env.DB.prepare('SELECT product_id, version_id FROM published_photos').all<{ product_id: string; version_id: string }>()
-  const map: PublishedPhotos = Object.fromEntries(results.map((row) => [row.product_id, row.version_id]))
-  return Response.json(map, { headers: { 'Cache-Control': 'no-store' } })
+  return Response.json(await readPublished(env), { headers: { 'Cache-Control': 'no-store' } })
 }
 
 /** Публичное: сама картинка. Адрес — случайный UUID, перебрать чужие версии нельзя. */
 export async function photo(id: string, env: Env) {
-  const row = await env.DB.prepare('SELECT mime, data FROM photo_versions WHERE id = ?').bind(id).first<{ mime: string; data: number[] }>()
-  if (!row) return fail(404, 'Фото не найдено.')
-  return new Response(new Uint8Array(row.data), {
-    headers: { 'Content-Type': row.mime, 'Cache-Control': 'public, max-age=31536000, immutable' },
+  if (!UUID.test(id)) return fail(404, 'Фото не найдено.')
+  const { value, metadata } = await env.PHOTOS.getWithMetadata<{ mime: string }>(imageKey(id), 'arrayBuffer')
+  if (!value || !metadata) return fail(404, 'Фото не найдено.')
+  return new Response(value, {
+    headers: { 'Content-Type': metadata.mime, 'Cache-Control': 'public, max-age=31536000, immutable' },
   })
 }
 
 async function versions(url: URL, env: Env) {
   const product = findProduct(url.searchParams.get('product') ?? '')
   if (!product) return fail(404, 'Нет такого товара.')
-  const [list, published] = await Promise.all([
-    env.DB.prepare(`SELECT ${VERSION_FIELDS} FROM photo_versions WHERE product_id = ? ORDER BY created_at DESC, rowid DESC`).bind(product.id).all<PhotoVersion>(),
-    env.DB.prepare('SELECT version_id FROM published_photos WHERE product_id = ?').bind(product.id).first<{ version_id: string }>(),
-  ])
-  return Response.json({ versions: list.results, published: published?.version_id ?? null })
+  // list отдаёт до 1000 ключей: для одного товара этого с запасом.
+  const [{ keys }, published] = await Promise.all([env.PHOTOS.list({ prefix: versionPrefix(product.id) }), readPublished(env)])
+  const records = await Promise.all(keys.map((key) => env.PHOTOS.get<PhotoVersion>(key.name, 'json')))
+  const list = records.filter((record) => record !== null).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  return Response.json({ versions: list, published: published[product.id] ?? null })
 }
 
 async function translate(request: Request, env: Env) {
@@ -120,14 +124,11 @@ async function generate(request: Request, env: Env) {
   const bytes = Uint8Array.from(atob(output.image), (char) => char.charCodeAt(0))
   const mime = imageType(bytes)
   if (!mime) return fail(502, 'Модель вернула не картинку.')
-  if (bytes.length > MAX_OUTPUT_BYTES) return fail(502, 'Фото получилось слишком большим для базы.')
 
-  const version = await env.DB.prepare(
-    `INSERT INTO photo_versions (id, product_id, prompt_ru, prompt_en, mime, data)
-     VALUES (?, ?, ?, ?, ?, ?) RETURNING ${VERSION_FIELDS}`,
-  )
-    .bind(crypto.randomUUID(), product.id, ru.prompt, en.prompt, mime, bytes)
-    .first<PhotoVersion>()
+  const version: PhotoVersion = { id: crypto.randomUUID(), promptRu: ru.prompt, promptEn: en.prompt, mime, createdAt: new Date().toISOString() }
+  // Сначала картинка, потом запись о версии: так в списке не появится версия без фото.
+  await env.PHOTOS.put(imageKey(version.id), bytes, { metadata: { mime } })
+  await env.PHOTOS.put(versionPrefix(product.id) + version.id, JSON.stringify(version))
   return Response.json(version, { status: 201 })
 }
 
@@ -136,19 +137,17 @@ async function publish(request: Request, env: Env) {
   const input = await readJson(request)
   const product = findProduct(String(input?.product))
   if (!input || !product) return fail(404, 'Нет такого товара.')
+  const published = await readPublished(env)
   if (input.versionId === null) {
-    await env.DB.prepare('DELETE FROM published_photos WHERE product_id = ?').bind(product.id).run()
-    return Response.json({ published: null })
+    delete published[product.id]
+  } else {
+    const versionId = String(input.versionId)
+    const own = UUID.test(versionId) && (await env.PHOTOS.get(versionPrefix(product.id) + versionId))
+    if (!own) return fail(404, 'Нет такой версии у этого товара.')
+    published[product.id] = versionId
   }
-  const versionId = String(input.versionId)
-  const own = await env.DB.prepare('SELECT 1 FROM photo_versions WHERE id = ? AND product_id = ?').bind(versionId, product.id).first()
-  if (!own) return fail(404, 'Нет такой версии у этого товара.')
-  await env.DB.prepare(
-    'INSERT INTO published_photos (product_id, version_id) VALUES (?, ?) ON CONFLICT (product_id) DO UPDATE SET version_id = excluded.version_id',
-  )
-    .bind(product.id, versionId)
-    .run()
-  return Response.json({ published: versionId })
+  await env.PHOTOS.put(PUBLISHED_KEY, JSON.stringify(published))
+  return Response.json({ published: published[product.id] ?? null })
 }
 
 export async function studio(request: Request, env: StudioEnv) {

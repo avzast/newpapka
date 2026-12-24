@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ArrowLeft, Download, Loader2, Sparkles, Undo2, Upload } from 'lucide-react'
+import { ArrowLeft, Download, Loader2, PencilLine, Sparkles, Undo2, Upload } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -129,6 +129,14 @@ function Workspace({ password, product }: { password: string; product: Product }
     }
   }
 
+  /** Кладёт промпт версии обратно в поле, чтобы дописать строку. */
+  function reuse(text: string) {
+    setPrompt(text)
+    const field = document.getElementById('prompt')
+    field?.focus()
+    field?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }
+
   async function publish(versionId: string | null) {
     setError('')
     setStep('publish')
@@ -204,12 +212,15 @@ function Workspace({ password, product }: { password: string; product: Product }
                   </div>
                   <CardHeader>
                     <CardTitle>Версия {number}</CardTitle>
-                    <CardDescription className="break-words text-foreground">{version.promptRu}</CardDescription>
+                    <CardDescription className="break-words whitespace-pre-line text-foreground">{version.promptRu}</CardDescription>
                     <CardDescription className="break-words" lang="en">
                       {version.promptEn}
                     </CardDescription>
                   </CardHeader>
                   <CardFooter className="mt-auto flex-col gap-2">
+                    <Button variant="outline" className="h-10 w-full" onClick={() => reuse(version.promptRu)}>
+                      <PencilLine /> Доработать промпт
+                    </Button>
                     <Button
                       variant="outline"
                       className="h-10 w-full"
