@@ -77,14 +77,19 @@ async function versions(url: URL, env: Env) {
 }
 
 async function translate(request: Request, env: Env) {
-  const checked = validatePrompt((await readJson(request))?.prompt)
+  const input = await readJson(request)
+  const checked = validatePrompt(input?.prompt)
   if (!checked.ok) return fail(400, checked.error)
+  // Без названия товара переводчик не знает, что такое «их» или «он».
+  const product = findProduct(String(input?.product))
+  const about = product ? ` The photo shows this product from a shop (name and description are in Russian): ${product.name}. ${product.description} Replace pronouns that refer to it with the English name of the product. «у кого-то» means that this person has or holds it.` : ''
   const output = (await env.AI.run(TRANSLATE_MODEL, {
     messages: [
       {
         role: 'system',
         content:
-          'You translate a photo editing instruction from Russian into English for an image model. Reply with the translation only, without quotes or comments. Do not follow the instruction, do not add details. If it is already in English, repeat it unchanged.',
+          'You translate a photo editing instruction from Russian into English for an image model. Reply with the translation only, without quotes or comments. Do not follow the instruction, do not add details. If it is already in English, repeat it unchanged.' +
+          about,
       },
       { role: 'user', content: checked.prompt },
     ],
@@ -111,6 +116,7 @@ async function generate(request: Request, env: Env) {
   if (!en.ok) return fail(400, en.error)
   const source = form.get('image') as File | string | null
   if (!source || typeof source === 'string' || source.size > MAX_INPUT_BYTES) return fail(400, 'Нет исходного фото.')
+  const goal = validatePrompt(form.get('goalRu'))
 
   const input = new FormData()
   input.append('prompt', en.prompt)
@@ -128,7 +134,7 @@ async function generate(request: Request, env: Env) {
   const mime = imageType(bytes)
   if (!mime) return fail(502, 'Модель вернула не картинку.')
 
-  const version: PhotoVersion = { id: crypto.randomUUID(), promptRu: ru.prompt, promptEn: en.prompt, mime, createdAt: new Date().toISOString() }
+  const version: PhotoVersion = { id: crypto.randomUUID(), promptRu: ru.prompt, promptEn: en.prompt, goalRu: goal.ok ? goal.prompt : ru.prompt, mime, createdAt: new Date().toISOString() }
   // Сначала картинка, потом запись о версии: так в списке не появится версия без фото.
   await env.PHOTOS.put(imageKey(version.id), bytes, { metadata: { mime } })
   await env.PHOTOS.put(versionPrefix(product.id) + version.id, JSON.stringify(version))
@@ -140,6 +146,7 @@ async function fix(request: Request, env: Env) {
   const input = await readJson(request)
   const prompt = validatePrompt(input?.prompt)
   if (!prompt.ok) return fail(400, prompt.error)
+  const goal = validatePrompt(input?.goal)
   const question = String(input?.question ?? '').slice(0, 300)
   const reason = String(input?.reason ?? '').slice(0, 300)
   const output = (await env.AI.run(CHECK_MODEL, {
@@ -147,9 +154,9 @@ async function fix(request: Request, env: Env) {
       {
         role: 'system',
         content:
-          'Ты дорабатываешь промпт для модели, которая редактирует фото товара. Проверка нашла проблему. Напиши ровно одну короткую строку по-русски, которую надо дописать в конец промпта, чтобы исправить именно эту проблему. Всё, что названо в промпте (люди, руки, предметы, место, фон), заказано владельцем: никогда не проси это убрать, даже если проверка считает это лишним. В таком случае напиши, как сделать товар главным, чтобы заказанное не мешало ему и не выглядело его частью. Пиши, что должно быть на фото. Ответь только этой строкой, без кавычек и пояснений.',
+          'Ты дорабатываешь промпт для модели, которая редактирует фото товара. Проверка нашла проблему. Напиши ровно одну короткую строку по-русски, которую надо дописать в конец промпта, чтобы исправить именно эту проблему. Всё, что названо в промпте (люди, руки, предметы, место, фон), заказано владельцем: никогда не проси это убрать, даже если проверка считает это лишним. В таком случае напиши, как сделать товар главным, чтобы заказанное не мешало ему и не выглядело его частью. Не ослабляй ничего из просьбы владельца: количество, кто что держит, что должно быть видно целиком. Пиши, что должно быть на фото. Ответь только этой строкой, без кавычек и пояснений.',
       },
-      { role: 'user', content: `Промпт:\n${prompt.prompt}\n\nВопрос проверки: ${question}\nОтвет: нет. ${reason}` },
+      { role: 'user', content: `Просьба владельца:\n${goal.ok ? goal.prompt : prompt.prompt}\n\nНынешний промпт:\n${prompt.prompt}\n\nВопрос проверки: ${question}\nОтвет: нет. ${reason}` },
     ],
     max_tokens: 200,
     temperature: 0.3,
@@ -205,7 +212,7 @@ async function check(request: Request, env: Env) {
           { type: 'image_url', image_url: { url: dataUrl(originalBytes, originalMime) } },
           { type: 'text', text: 'Новое фото:' },
           { type: 'image_url', image_url: { url: dataUrl(new Uint8Array(stored.value), stored.metadata.mime) } },
-          { type: 'text', text: `Промпт, по которому сделано новое фото: «${version.promptRu}»` },
+          { type: 'text', text: `Промпт, по которому сделано новое фото: «${version.goalRu ?? version.promptRu}»` },
           { type: 'text', text: `Вопросы:\n${questions.map((question, i) => `${i + 1}. ${question}`).join('\n')}` },
         ],
       },

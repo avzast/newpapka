@@ -19,6 +19,8 @@ export type PhotoVersion = {
   id: string
   promptRu: string
   promptEn: string
+  /** Первый промпт цепочки: с ним сверяется проверка, пока к промпту дописываются строки. */
+  goalRu?: string
   mime: string
   createdAt: string
   /** Ответы последней проверки, если она была. */

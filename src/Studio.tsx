@@ -87,6 +87,12 @@ function Login({ onLogin }: { onLogin: (password: string) => void }) {
 /** Один шаг цепочки «Создать с проверкой». */
 type Attempt = { version: PhotoVersion; check?: CheckAnswer[]; added?: string }
 
+/** Номер (с нуля) проверенной попытки, где больше всего «да»; при равенстве — более ранняя. */
+function bestAttempt(attempts: Attempt[]) {
+  const score = (attempt: Attempt) => attempt.check?.filter((item) => item.answer === 'да').length ?? -1
+  return attempts.reduce((best, attempt, i) => (score(attempt) > score(attempts[best]) ? i : best), 0)
+}
+
 function Answers({ items }: { items: CheckAnswer[] }) {
   return (
     <ul className="flex flex-col gap-2">
@@ -140,14 +146,15 @@ function Workspace({ password, product }: { password: string; product: Product }
   }, [password, product.id])
 
   /** Перевод и рисование: возвращает новую версию. */
-  async function draw(ru: string) {
+  async function draw(ru: string, goal = ru) {
     setStep('translate')
-    const { translation: en } = await api<{ translation: string }>(password, 'translate', jsonBody({ prompt: ru }))
+    const { translation: en } = await api<{ translation: string }>(password, 'translate', jsonBody({ prompt: ru, product: product.id }))
     setTranslation({ ru, en })
     setStep('generate')
     const form = new FormData()
     form.append('product', product.id)
     form.append('promptRu', ru)
+    form.append('goalRu', goal)
     form.append('promptEn', en)
     form.append('image', await shrinkSource(product), 'source.jpg')
     const version = await api<PhotoVersion>(password, 'generate', { method: 'POST', body: form })
@@ -195,7 +202,7 @@ function Workspace({ password, product }: { password: string; product: Product }
       const done: Attempt[] = []
       const show = () => setAttempts(done.map((attempt) => ({ ...attempt })))
       for (let number = 1; number <= MAX_ATTEMPTS && alive.current; number++) {
-        const attempt: Attempt = { version: await draw(ru) }
+        const attempt: Attempt = { version: await draw(ru, start) }
         done.push(attempt)
         show()
         if (!alive.current) return
@@ -208,14 +215,14 @@ function Workspace({ password, product }: { password: string; product: Product }
         if (number === MAX_ATTEMPTS || !alive.current) break
 
         setStep('fix')
-        const { line } = await api<{ line: string }>(password, 'fix', jsonBody({ prompt: ru, question: problem.question, reason: problem.reason }))
+        const { line } = await api<{ line: string }>(password, 'fix', jsonBody({ prompt: ru, goal: start, question: problem.question, reason: problem.reason }))
         const next = `${ru}\n${line}`
-        if (next.length > MAX_PROMPT) return setOutcome('Промпт стал слишком длинным, цепочка остановлена.')
+        if (next.length > MAX_PROMPT) return setOutcome(`Промпт стал слишком длинным, цепочка остановлена. Лучшая — попытка ${bestAttempt(done) + 1}.`)
         attempt.added = line
         ru = next
         show()
       }
-      setOutcome(`Сделано попыток: ${done.length}. Ответы «нет» остались, посмотрите фото сами.`)
+      setOutcome(`Сделано попыток: ${done.length}. Ответы «нет» остались. Больше всего «да» у попытки ${bestAttempt(done) + 1}, но посмотрите фото сами.`)
     })
   }
 
@@ -317,6 +324,7 @@ function Workspace({ password, product }: { password: string; product: Product }
                     <CardHeader>
                       <CardTitle>
                         Попытка {index + 1} из {MAX_ATTEMPTS}
+                        {outcome && index === bestAttempt(attempts) && <Badge className="ml-2">Лучшая</Badge>}
                       </CardTitle>
                     </CardHeader>
                     <CardContent className="grid gap-4 text-sm sm:grid-cols-2">
