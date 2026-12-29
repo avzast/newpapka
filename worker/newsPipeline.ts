@@ -1,5 +1,5 @@
-// Конвейер новостей на Cloudflare Workflows: идёт на сервере, каждый шаг сохраняется и повторяется при сбое.
-import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
+// Конвейер новостей. Каждый step.do выполняется отдельным вызовом (worker/newsRunner.ts): код вне шагов
+// должен при повторном проходе делать то же самое.
 import criteriaFile from '../shared/news-criteria.txt?raw'
 import imageRulesFile from '../shared/news-image-rules.txt?raw'
 import { parseQuestions as parseLines } from '../shared/check.ts'
@@ -27,6 +27,7 @@ import {
   type StorySummary,
 } from '../shared/news.ts'
 import { CHECK_MODEL, IMAGE_MODEL, TRANSLATE_MODEL, imageType } from '../shared/studio.ts'
+import type { Step } from '../shared/steps.ts'
 import { JUDGES, branchDone, meaningful, type Branch } from '../shared/tournament.ts'
 import { INDEX_KEY, SEEN_KEY, readIndex, runKey, storyKey, type Seen } from './newsStore.ts'
 import { ask, dataUrl, imageKey } from './studioCommon.ts'
@@ -34,7 +35,6 @@ import { ask, dataUrl, imageKey } from './studioCommon.ts'
 const SIDE = 768
 const MAX_TRIES = 6
 const MAX_RETELLS = 3
-const RETRY = { retries: { limit: 2, delay: '10 seconds' as const }, timeout: '3 minutes' as const }
 const gemma = { chat_template_kwargs: { enable_thinking: false } }
 const extra = (model: string) => (model === CHECK_MODEL ? gemma : {})
 const AGENT = { 'User-Agent': 'Mozilla/5.0 (compatible; NewsBot/1.0)' }
@@ -263,141 +263,137 @@ async function rate(env: Env, id: string, title: string): Promise<Score[]> {
   )
 }
 
-export class NewsWorkflow extends WorkflowEntrypoint<Env, { run: Run }> {
-  async run(event: Readonly<WorkflowEvent<{ run: Run }>>, step: WorkflowStep) {
-    const env = this.env
-    const run: Run = { ...event.payload.run, criteria: parseLines(criteriaFile), stories: [] }
-    // Запись о запуске всегда пишется целиком из памяти: KV отдаёт свежие данные не сразу.
-    const save = (name: string, stage: string) =>
-      step.do(`save ${name}`, RETRY, async () => {
-        run.stage = stage
-        await env.PHOTOS.put(runKey(run.id), JSON.stringify(run))
-        return true
-      })
+export async function newsPipeline(env: Env, initial: Run, step: Step) {
+  const run: Run = { ...initial, criteria: parseLines(criteriaFile), stories: [] }
+  // Запись о запуске всегда пишется целиком из памяти: KV отдаёт свежие данные не сразу.
+  const save = (name: string, stage: string) =>
+    step.do(`save ${name}`, async () => {
+      run.stage = stage
+      await env.PHOTOS.put(runKey(run.id), JSON.stringify(run))
+      return true
+    })
 
-    try {
-      const memory = await step.do('memory', RETRY, async () => ({
-        seen: (await env.PHOTOS.get<Seen[]>(SEEN_KEY, 'json')) ?? [],
-        index: await readIndex(env),
-      }))
-      const { sources, candidates } = await step.do('sources', RETRY, () => collect(memory.seen))
-      run.sources = sources
-      run.candidates = candidates
-      await save('sources', 'Судьи выбирают новости')
-      if (!candidates.length) {
-        run.status = 'done'
-        await save('empty', 'Свежих новостей по теме нет')
-        return
-      }
-
-      run.votes = await Promise.all(JUDGES.map(({ model }) => step.do(`select ${model}`, RETRY, () => select(env, model, run.criteria, candidates))))
-      run.ranking = rankCandidates(run.votes)
-      await save('votes', 'Готовим новости')
-
-      let published = 0
-      const chosen: string[] = []
-      for (const { n } of run.ranking.slice(0, MAX_TRIES)) {
-        if (published >= STORIES_PER_RUN) break
-        const candidate = candidates[n - 1]
-        if (chosen.some((title) => sameStory(title, candidate.title))) continue
-        try {
-          const story = await this.story(step, run, n, candidate, (name) => save(name, `Новость ${published + 1}: ${name.split(' ')[0]}`))
-          // Новые списки считаются вне шага: при повторном проходе Workflow готовый шаг не выполняется.
-          const summary: StorySummary = { id: story.id, runId: story.runId, publishedAt: story.publishedAt, title: story.title, text: story.text, url: story.url, source: story.source, winner: story.winner }
-          memory.index = [summary, ...memory.index.filter((item) => item.id !== story.id)].slice(0, 60)
-          memory.seen = [{ url: candidate.url, title: candidate.title }, ...memory.seen].slice(0, 300)
-          await step.do(`publish ${n}`, RETRY, async () => {
-            await env.PHOTOS.put(storyKey(story.id), JSON.stringify(story))
-            await env.PHOTOS.put(INDEX_KEY, JSON.stringify(memory.index))
-            await env.PHOTOS.put(SEEN_KEY, JSON.stringify(memory.seen))
-            return true
-          })
-          run.stories.push({ n, id: story.id })
-          chosen.push(candidate.title)
-          published++
-        } catch (error) {
-          console.error('story failed', candidate.url, error)
-          run.stories.push({ n, failed: error instanceof Error ? error.message.slice(0, 200) : 'Не получилось.' })
-        }
-        await save(`story ${n}`, 'Готовим новости')
-      }
+  try {
+    const memory = await step.do('memory', async () => ({
+      seen: (await env.PHOTOS.get<Seen[]>(SEEN_KEY, 'json')) ?? [],
+      index: await readIndex(env),
+    }))
+    const { sources, candidates } = await step.do('sources', () => collect(memory.seen))
+    run.sources = sources
+    run.candidates = candidates
+    await save('sources', 'Судьи выбирают новости')
+    if (!candidates.length) {
       run.status = 'done'
-      await save('done', `Готово: опубликовано ${published}`)
-    } catch (error) {
-      console.error('news run failed', error)
-      run.status = 'failed'
-      run.error = error instanceof Error ? error.message.slice(0, 200) : 'Не получилось.'
-      await save('failed', 'Запуск прерван')
+      await save('empty', 'Свежих новостей по теме нет')
+      return
     }
-  }
 
-  async story(step: WorkflowStep, run: Run, n: number, candidate: Candidate, progress: (name: string) => Promise<unknown>): Promise<Story> {
-    const env = this.env
-    const source = await step.do(`article ${n}`, RETRY, async () => {
-      const text = articleText(await download(candidate.url))
-      return `${candidate.title}\n${candidate.summary}\n${text}`
-    })
-    if (source.length < 300) throw new Error('В статье слишком мало текста для пересказа.')
+    run.votes = await Promise.all(JUDGES.map(({ model }) => step.do(`select ${model}`, () => select(env, model, run.criteria, candidates))))
+    run.ranking = rankCandidates(run.votes)
+    await save('votes', 'Готовим новости')
 
-    await progress(`пересказ ${n}`)
-    const attempts: Retell[] = []
-    while (attempts.length < MAX_RETELLS && (!attempts.length || attempts.at(-1)!.problems.length)) {
-      attempts.push(await step.do(`retell ${n}.${attempts.length + 1}`, RETRY, () => retell(env, source, attempts.at(-1))))
-    }
-    const final = attempts.at(-1)!
-    if (final.problems.length) throw new Error(`Пересказ не прошёл проверку за ${MAX_RETELLS} попытки: ${final.problems[0]}`)
-
-    await progress(`картинки ${n}`)
-    const improved = await step.do(`improve ${n}`, RETRY, () => improvePrompt(env, final.title, final.text))
-    const grow = async (branch: Branch, start: string) => {
-      const images: NewsImage[] = []
-      let prompt = start
-      let problem = ''
-      for (let round = 0; ; round++) {
-        const id = await step.do(`draw ${n}${branch}${round}`, RETRY, () => draw(env, prompt))
-        images.push({ id, branch, round, prompt, ...(problem ? { problem } : {}) })
-        if (branchDone(round, false)) break
-        const verdict = await step.do(`review ${n}${branch}${round}`, RETRY, () => review(env, id, final.title, prompt))
-        if (branchDone(round, verdict.good)) break
-        // Нечего дописать, а минимум вариантов ещё не набран: рисуем заново по тому же промпту.
-        const line = verdict.good ? '' : verdict.line
-        if (line) prompt = `${prompt}\n${line}`
-        problem = line ? verdict.problem : ''
+    let published = 0
+    const chosen: string[] = []
+    for (const { n } of run.ranking.slice(0, MAX_TRIES)) {
+      if (published >= STORIES_PER_RUN) break
+      const candidate = candidates[n - 1]
+      if (chosen.some((title) => sameStory(title, candidate.title))) continue
+      try {
+        const story = await makeStory(env, step, run, n, candidate, (name) => save(name, `Новость ${published + 1}: ${name.split(' ')[0]}`))
+        // Новые списки считаются вне шага: при повторном проходе Workflow готовый шаг не выполняется.
+        const summary: StorySummary = { id: story.id, runId: story.runId, publishedAt: story.publishedAt, title: story.title, text: story.text, url: story.url, source: story.source, winner: story.winner }
+        memory.index = [summary, ...memory.index.filter((item) => item.id !== story.id)].slice(0, 60)
+        memory.seen = [{ url: candidate.url, title: candidate.title }, ...memory.seen].slice(0, 300)
+        await step.do(`publish ${n}`, async () => {
+          await env.PHOTOS.put(storyKey(story.id), JSON.stringify(story))
+          await env.PHOTOS.put(INDEX_KEY, JSON.stringify(memory.index))
+          await env.PHOTOS.put(SEEN_KEY, JSON.stringify(memory.seen))
+          return true
+        })
+        run.stories.push({ n, id: story.id })
+        chosen.push(candidate.title)
+        published++
+      } catch (error) {
+        console.error('story failed', candidate.url, error)
+        run.stories.push({ n, failed: error instanceof Error ? error.message.slice(0, 200) : 'Не получилось.' })
       }
-      return images
+      await save(`story ${n}`, 'Готовим новости')
     }
-    const images = (await Promise.all([grow('a', final.title), grow('b', improved)])).flat()
+    run.status = 'done'
+    await save('done', `Готово: опубликовано ${published}`)
+  } catch (error) {
+    console.error('news run failed', error)
+    run.status = 'failed'
+    run.error = error instanceof Error ? error.message.slice(0, 200) : 'Не получилось.'
+    await save('failed', 'Запуск прерван')
+  }
+}
 
-    await progress(`голосование ${n}`)
-    const scores: Score[][] = []
-    for (const image of images) scores.push(await step.do(`rate ${image.id}`, RETRY, () => rate(env, image.id, final.title)))
+async function makeStory(env: Env, step: Step, run: Run, n: number, candidate: Candidate, progress: (name: string) => Promise<unknown>): Promise<Story> {
+  const source = await step.do(`article ${n}`, async () => {
+    const text = articleText(await download(candidate.url))
+    return `${candidate.title}\n${candidate.summary}\n${text}`
+  })
+  if (source.length < 300) throw new Error('В статье слишком мало текста для пересказа.')
 
-    const votes = await step.do(`votes ${n}`, RETRY, async () => {
-      // Картинку с лицом, логотипом или надписью не берём: так считает gemma или двое судей.
-      const banned = images.filter((_, i) => scores[i].some((s) => s.forbidden && s.model === CHECK_MODEL) || scores[i].filter((s) => s.forbidden).length >= 2)
-      const allowed = images.filter((image) => !banned.includes(image)).map((image) => image.id)
-      const tables = JUDGES.map(({ model }) => Object.fromEntries(images.flatMap((image, i) => scores[i].filter((s) => s.model === model && s.score).map((s) => [image.id, s.score]))))
-      const { choices, winner } = allowed.length ? pickWinner(allowed, tables) : { choices: JUDGES.map(() => null), winner: '' }
-      const english = choices.map((choice, judge) => (choice ? scores[images.findIndex((image) => image.id === choice)][judge].reason || 'No reason.' : ''))
-      const translated = await toRussian(env, english.filter(Boolean))
-      let next = 0
-      const list: ImageVote[] = JUDGES.map(({ model }, judge) => ({ model, winner: choices[judge], reason: choices[judge] ? translated[next++] : 'Не проголосовала.', scores: tables[judge] }))
-      return { list, winner }
-    })
+  await progress(`пересказ ${n}`)
+  const attempts: Retell[] = []
+  while (attempts.length < MAX_RETELLS && (!attempts.length || attempts.at(-1)!.problems.length)) {
+    attempts.push(await step.do(`retell ${n}.${attempts.length + 1}`, () => retell(env, source, attempts.at(-1))))
+  }
+  const final = attempts.at(-1)!
+  if (final.problems.length) throw new Error(`Пересказ не прошёл проверку за ${MAX_RETELLS} попытки: ${final.problems[0]}`)
 
-    const meta = await step.do(`meta ${n}`, async () => ({ id: crypto.randomUUID(), publishedAt: new Date().toISOString() }))
-    return {
-      ...meta,
-      runId: run.id,
-      n,
-      title: final.title,
-      text: final.text,
-      url: candidate.url,
-      source: candidate.source,
-      attempts,
-      images,
-      votes: votes.list,
-      winner: votes.winner,
+  await progress(`картинки ${n}`)
+  const improved = await step.do(`improve ${n}`, () => improvePrompt(env, final.title, final.text))
+  const grow = async (branch: Branch, start: string) => {
+    const images: NewsImage[] = []
+    let prompt = start
+    let problem = ''
+    for (let round = 0; ; round++) {
+      const id = await step.do(`draw ${n}${branch}${round}`, () => draw(env, prompt))
+      images.push({ id, branch, round, prompt, ...(problem ? { problem } : {}) })
+      if (branchDone(round, false)) break
+      const verdict = await step.do(`review ${n}${branch}${round}`, () => review(env, id, final.title, prompt))
+      if (branchDone(round, verdict.good)) break
+      // Нечего дописать, а минимум вариантов ещё не набран: рисуем заново по тому же промпту.
+      const line = verdict.good ? '' : verdict.line
+      if (line) prompt = `${prompt}\n${line}`
+      problem = line ? verdict.problem : ''
     }
+    return images
+  }
+  const images = (await Promise.all([grow('a', final.title), grow('b', improved)])).flat()
+
+  await progress(`голосование ${n}`)
+  const scores: Score[][] = []
+  for (const image of images) scores.push(await step.do(`rate ${image.id}`, () => rate(env, image.id, final.title)))
+
+  const votes = await step.do(`votes ${n}`, async () => {
+    // Картинку с лицом, логотипом или надписью не берём: так считает gemma или двое судей.
+    const banned = images.filter((_, i) => scores[i].some((s) => s.forbidden && s.model === CHECK_MODEL) || scores[i].filter((s) => s.forbidden).length >= 2)
+    const allowed = images.filter((image) => !banned.includes(image)).map((image) => image.id)
+    const tables = JUDGES.map(({ model }) => Object.fromEntries(images.flatMap((image, i) => scores[i].filter((s) => s.model === model && s.score).map((s) => [image.id, s.score]))))
+    const { choices, winner } = allowed.length ? pickWinner(allowed, tables) : { choices: JUDGES.map(() => null), winner: '' }
+    const english = choices.map((choice, judge) => (choice ? scores[images.findIndex((image) => image.id === choice)][judge].reason || 'No reason.' : ''))
+    const translated = await toRussian(env, english.filter(Boolean))
+    let next = 0
+    const list: ImageVote[] = JUDGES.map(({ model }, judge) => ({ model, winner: choices[judge], reason: choices[judge] ? translated[next++] : 'Не проголосовала.', scores: tables[judge] }))
+    return { list, winner }
+  })
+
+  const meta = await step.do(`meta ${n}`, async () => ({ id: crypto.randomUUID(), publishedAt: new Date().toISOString() }))
+  return {
+    ...meta,
+    runId: run.id,
+    n,
+    title: final.title,
+    text: final.text,
+    url: candidate.url,
+    source: candidate.source,
+    attempts,
+    images,
+    votes: votes.list,
+    winner: votes.winner,
   }
 }

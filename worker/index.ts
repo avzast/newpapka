@@ -4,7 +4,7 @@ import { newsList, newsStory } from './newsApi.ts'
 import { startRun } from './newsStore.ts'
 import { photo, publishedPhotos, studio } from './studio.ts'
 
-export { NewsWorkflow } from './newsPipeline.ts'
+export { NewsRunner } from './newsRunner.ts'
 
 function fail(status: number, error: string) {
   return Response.json({ error }, { status })

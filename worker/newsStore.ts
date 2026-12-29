@@ -13,18 +13,17 @@ export const readRunIds = async (env: Env) => (await env.PHOTOS.get<string[]>(RU
 export const readIndex = async (env: Env) => (await env.PHOTOS.get<StorySummary[]>(INDEX_KEY, 'json')) ?? []
 export const readRun = (env: Env, id: string) => env.PHOTOS.get<Run>(runKey(id), 'json')
 
-/** Незавершённый запуск дольше этого считается зависшим и не мешает новому. */
-const STALE_MS = 45 * 60_000
+/** Выпуск, который «идёт» дольше этого, оборвался. */
+export const STALE_MS = 45 * 60_000
 
 /** Запускает конвейер. null — предыдущий запуск ещё идёт. */
 export async function startRun(env: Env, trigger: Run['trigger']): Promise<string | null> {
   const ids = await readRunIds(env)
-  const last = ids[0] ? await readRun(env, ids[0]) : null
-  if (last?.status === 'running' && Date.now() - Date.parse(last.startedAt) < STALE_MS) return null
   const id = crypto.randomUUID()
   const run: Run = { id, startedAt: new Date().toISOString(), trigger, status: 'running', stage: 'Запуск', criteria: [], sources: [], candidates: [], votes: [], ranking: [], stories: [] }
+  // Один объект на весь магазин: он же не даёт запустить два выпуска сразу.
+  if (!(await env.NEWS.get(env.NEWS.idFromName('news')).start(run))) return null
   await env.PHOTOS.put(runKey(id), JSON.stringify(run))
   await env.PHOTOS.put(RUNS_KEY, JSON.stringify([id, ...ids].slice(0, 30)))
-  await env.NEWS.create({ id, params: { run } })
   return id
 }

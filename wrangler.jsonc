@@ -27,13 +27,10 @@
 		}
 	],
 	// Конвейер новостей и его расписание: каждый день в 04:00 UTC (09:00 в Астане).
-	"workflows": [
-		{
-			"name": "newpapka-news",
-			"binding": "NEWS",
-			"class_name": "NewsWorkflow"
-		}
-	],
+	"durable_objects": {
+		"bindings": [{ "name": "NEWS", "class_name": "NewsRunner" }]
+	},
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["NewsRunner"] }],
 	"triggers": {
 		"crons": ["0 4 * * *"]
 	},
