@@ -14,23 +14,15 @@ import {
   type PhotoVersion,
   type PublishedPhotos,
 } from '../shared/studio.ts'
+import { MAX_INPUT_BYTES, UUID, dataUrl, fail, imageKey, readJson, versionPrefix } from './studioCommon.ts'
+import { improve, revise, tournaments, vote } from './tournament.ts'
 
 /** Пароль задаётся секретом (в панели Cloudflare или в .dev.vars), в репозитории его нет. */
 type StudioEnv = Env & { STUDIO_PASSWORD?: string }
 
-const MAX_INPUT_BYTES = 1_000_000
-
-function fail(status: number, error: string) {
-  return Response.json({ error }, { status })
-}
-
 // Ключи в KV: published — какие фото заменены; image:<id> — картинка;
 // version:<товар>:<id> — промпты версии.
 const PUBLISHED_KEY = 'published'
-const imageKey = (id: string) => `image:${id}`
-const versionPrefix = (productId: string) => `version:${productId}:`
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
-
 const readPublished = async (env: Env) => (await env.PHOTOS.get<PublishedPhotos>(PUBLISHED_KEY, 'json')) ?? {}
 
 async function authorized(request: Request, env: StudioEnv) {
@@ -40,17 +32,6 @@ async function authorized(request: Request, env: StudioEnv) {
   const hash = async (text: string) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
   const [a, b] = await Promise.all([hash(given), hash(expected)])
   return a.reduce((diff, byte, i) => diff | (byte ^ b[i]), 0) === 0
-}
-
-async function readJson(request: Request): Promise<Record<string, unknown> | null> {
-  const body = await request.text()
-  if (body.length > 10_000) return null
-  try {
-    const value: unknown = JSON.parse(body)
-    return value && typeof value === 'object' ? (value as Record<string, unknown>) : null
-  } catch {
-    return null
-  }
 }
 
 /** Публичное: какие фото заменены на сайте. */
@@ -171,12 +152,6 @@ async function fix(request: Request, env: Env) {
   return Response.json({ line: line.slice(0, 200) })
 }
 
-function dataUrl(bytes: Uint8Array, mime: string) {
-  let binary = ''
-  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
-  return `data:${mime};base64,${btoa(binary)}`
-}
-
 /** Модель сравнивает исходное фото с версией по вопросам из shared/check-questions.txt. */
 async function check(request: Request, env: Env) {
   if (Number(request.headers.get('content-length')) > MAX_INPUT_BYTES + 20_000) return fail(413, 'Слишком большое фото.')
@@ -284,6 +259,10 @@ export async function studio(request: Request, env: StudioEnv) {
     if (route === 'POST fix') return await fix(request, env)
     if (route === 'POST check') return await check(request, env)
     if (route === 'POST publish') return await publish(request, env)
+    if (route === 'POST improve') return await improve(request, env)
+    if (route === 'POST revise') return await revise(request, env)
+    if (route === 'POST vote') return await vote(request, env)
+    if (route === 'GET tournaments') return await tournaments(url, env)
   } catch (error) {
     console.error('studio failed', route, error)
     const detail = error instanceof Error ? error.message.slice(0, 200) : ''

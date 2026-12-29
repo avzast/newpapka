@@ -6,45 +6,15 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import type { CheckAnswer } from '../shared/check.ts'
 import { PRODUCTS, type Product } from '../shared/products.ts'
-import { INPUT_SIDE, MAX_ATTEMPTS, MAX_PROMPT, versionUrl, type PhotoVersion, type VersionsReply } from '../shared/studio.ts'
+import { MAX_ATTEMPTS, MAX_PROMPT, versionUrl, type PhotoVersion, type VersionsReply } from '../shared/studio.ts'
+import { api, drawVersion, errorText, jsonBody, shrinkSource } from './studioApi.ts'
+import Tournament from './Tournament.tsx'
 
 const PASSWORD_KEY = 'studio-password'
-
-async function api<T>(password: string, path: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(`/api/studio/${path}`, {
-    ...init,
-    headers: { ...init.headers, 'x-studio-password': encodeURIComponent(password) },
-  })
-  const data = (await response.json().catch(() => null)) as (T & { error?: string }) | null
-  if (!response.ok || !data) throw new Error(data?.error ?? 'Сервер не ответил. Попробуйте ещё раз.')
-  return data
-}
-
-const jsonBody = (value: unknown): RequestInit => ({
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify(value),
-})
-
-/** Уменьшает исходное фото до размера, который принимает модель. */
-async function shrinkSource(product: Product): Promise<Blob> {
-  const image = new Image()
-  image.src = `${product.image}-800.webp`
-  await image.decode()
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = INPUT_SIDE
-  const context = canvas.getContext('2d')!
-  context.imageSmoothingQuality = 'high'
-  context.drawImage(image, 0, 0, INPUT_SIDE, INPUT_SIDE)
-  return new Promise((resolve, reject) =>
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Не удалось прочитать фото.'))), 'image/jpeg', 0.92),
-  )
-}
-
-const errorText = (error: unknown) => (error instanceof Error ? error.message : 'Что-то пошло не так.')
 
 function Login({ onLogin }: { onLogin: (password: string) => void }) {
   const [value, setValue] = useState('')
@@ -111,7 +81,7 @@ function Answers({ items }: { items: CheckAnswer[] }) {
   )
 }
 
-function Workspace({ password, product }: { password: string; product: Product }) {
+function Workspace({ password, product, active }: { password: string; product: Product; active: boolean }) {
   const [versions, setVersions] = useState<PhotoVersion[] | null>(null)
   const [published, setPublished] = useState<string | null>(null)
   const [prompt, setPrompt] = useState('')
@@ -136,28 +106,24 @@ function Workspace({ password, product }: { password: string; product: Product }
     }
   }, [])
 
+  // Список перечитывается при возврате на вкладку: турнир тоже добавляет версии.
   useEffect(() => {
+    if (!active) return
     api<VersionsReply>(password, `versions?product=${product.id}`)
       .then((reply) => {
         setVersions(reply.versions)
         setPublished(reply.published)
       })
       .catch((cause) => setError(errorText(cause)))
-  }, [password, product.id])
+  }, [password, product.id, active])
 
   /** Перевод и рисование: возвращает новую версию. */
   async function draw(ru: string, goal = ru) {
     setStep('translate')
-    const { translation: en } = await api<{ translation: string }>(password, 'translate', jsonBody({ prompt: ru, product: product.id }))
-    setTranslation({ ru, en })
-    setStep('generate')
-    const form = new FormData()
-    form.append('product', product.id)
-    form.append('promptRu', ru)
-    form.append('goalRu', goal)
-    form.append('promptEn', en)
-    form.append('image', await shrinkSource(product), 'source.jpg')
-    const version = await api<PhotoVersion>(password, 'generate', { method: 'POST', body: form })
+    const version = await drawVersion(password, product, ru, goal, (en) => {
+      setTranslation({ ru, en })
+      setStep('generate')
+    })
     setVersions((list) => [version, ...(list ?? [])])
     return version
   }
@@ -414,6 +380,7 @@ export default function Studio() {
   const [password, setPassword] = useState(() => sessionStorage.getItem(PASSWORD_KEY) ?? '')
   const [productId, setProductId] = useState(PRODUCTS[0].id)
   const product = PRODUCTS.find((item) => item.id === productId)!
+  const [tab, setTab] = useState('photo')
 
   useEffect(() => {
     document.title = 'Фотостудия — Ёлочная лавка'
@@ -462,8 +429,24 @@ export default function Studio() {
               ))}
             </select>
           </div>
-          {/* key: при смене товара всё состояние начинается заново */}
-          <Workspace key={product.id} password={password} product={product} />
+          <Tabs value={tab} onValueChange={(value) => setTab(String(value))} className="gap-4">
+            <TabsList className="group-data-horizontal/tabs:h-11">
+              <TabsTrigger value="photo" className="px-4">
+                Фото
+              </TabsTrigger>
+              <TabsTrigger value="tournament" className="px-4">
+                Турнир
+              </TabsTrigger>
+            </TabsList>
+            {/* keepMounted: идущая цепочка или турнир не прерываются при переключении вкладок.
+                key: при смене товара всё состояние начинается заново. */}
+            <TabsContent value="photo" keepMounted>
+              <Workspace key={product.id} password={password} product={product} active={tab === 'photo'} />
+            </TabsContent>
+            <TabsContent value="tournament" keepMounted>
+              <Tournament key={product.id} password={password} product={product} />
+            </TabsContent>
+          </Tabs>
         </>
       )}
     </main>
