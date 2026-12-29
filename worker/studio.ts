@@ -9,12 +9,14 @@ import {
   OUTPUT_SIDE,
   TRANSLATE_MODEL,
   imageType,
+  parseSize,
   sizeRule,
   validatePrompt,
   type PhotoVersion,
   type PublishedPhotos,
 } from '../shared/studio.ts'
-import { MAX_INPUT_BYTES, UUID, dataUrl, fail, imageKey, readJson, versionPrefix } from './studioCommon.ts'
+import { MAX_INPUT_BYTES, UUID, dataUrl, fail, imageKey, readJson, sizeKey, versionPrefix } from './studioCommon.ts'
+import { newsRun, newsStatus } from './newsApi.ts'
 import { improve, revise, tournaments, vote } from './tournament.ts'
 
 /** Пароль задаётся секретом (в панели Cloudflare или в .dev.vars), в репозитории его нет. */
@@ -103,7 +105,8 @@ async function generate(request: Request, env: Env) {
 
   const input = new FormData()
   // Общие для всех товаров правила идут после просьбы владельца.
-  input.append('prompt', [en.prompt, ...parseQuestions(basePromptFile), sizeRule(product.description)].join('\n'))
+  const size = parseSize(await env.PHOTOS.get(sizeKey(product.id)))
+  input.append('prompt', [en.prompt, ...parseQuestions(basePromptFile), sizeRule(product.description, size ?? undefined)].join('\n'))
   input.append('input_image_0', source)
   input.append('width', String(OUTPUT_SIDE))
   input.append('height', String(OUTPUT_SIDE))
@@ -228,6 +231,23 @@ async function check(request: Request, env: Env) {
   return Response.json({ check: answers })
 }
 
+/** Настоящий размер товара, если его нет в описании: турнир спрашивает один раз и запоминает. */
+async function size(url: URL, env: Env) {
+  const product = findProduct(url.searchParams.get('product') ?? '')
+  if (!product) return fail(404, 'Нет такого товара.')
+  return Response.json({ size: parseSize(await env.PHOTOS.get(sizeKey(product.id))) })
+}
+
+async function saveSize(request: Request, env: Env) {
+  const input = await readJson(request)
+  const product = findProduct(String(input?.product))
+  const value = parseSize(input?.size)
+  if (!product) return fail(404, 'Нет такого товара.')
+  if (!value) return fail(400, 'Напишите размер целым числом от 1 до 1000 см.')
+  await env.PHOTOS.put(sizeKey(product.id), String(value))
+  return Response.json({ size: value })
+}
+
 /** versionId: null возвращает на сайт исходное фото. */
 async function publish(request: Request, env: Env) {
   const input = await readJson(request)
@@ -263,6 +283,10 @@ export async function studio(request: Request, env: StudioEnv) {
     if (route === 'POST revise') return await revise(request, env)
     if (route === 'POST vote') return await vote(request, env)
     if (route === 'GET tournaments') return await tournaments(url, env)
+    if (route === 'GET size') return await size(url, env)
+    if (route === 'POST size') return await saveSize(request, env)
+    if (route === 'GET news') return await newsStatus(env)
+    if (route === 'POST news') return await newsRun(env)
   } catch (error) {
     console.error('studio failed', route, error)
     const detail = error instanceof Error ? error.message.slice(0, 200) : ''

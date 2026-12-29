@@ -13,6 +13,7 @@ import { PRODUCTS, type Product } from '../shared/products.ts'
 import { MAX_ATTEMPTS, MAX_PROMPT, versionUrl, type PhotoVersion, type VersionsReply } from '../shared/studio.ts'
 import { api, drawVersion, errorText, jsonBody, shrinkSource } from './studioApi.ts'
 import Tournament from './Tournament.tsx'
+import NewsAdmin from './NewsAdmin.tsx'
 
 const PASSWORD_KEY = 'studio-password'
 
@@ -437,6 +438,9 @@ export default function Studio() {
               <TabsTrigger value="tournament" className="px-4">
                 Турнир
               </TabsTrigger>
+              <TabsTrigger value="news" className="px-4">
+                Новости
+              </TabsTrigger>
             </TabsList>
             {/* keepMounted: идущая цепочка или турнир не прерываются при переключении вкладок.
                 key: при смене товара всё состояние начинается заново. */}
@@ -445,6 +449,9 @@ export default function Studio() {
             </TabsContent>
             <TabsContent value="tournament" keepMounted>
               <Tournament key={product.id} password={password} product={product} />
+            </TabsContent>
+            <TabsContent value="news" keepMounted>
+              <NewsAdmin password={password} active={tab === 'news'} />
             </TabsContent>
           </Tabs>
         </>

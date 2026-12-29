@@ -1,6 +1,10 @@
 import { validateOrder } from '../shared/order.ts'
 import { assistant, confirmCallback, confirmOrder } from './assistant.ts'
+import { newsList, newsStory } from './newsApi.ts'
+import { startRun } from './newsStore.ts'
 import { photo, publishedPhotos, studio } from './studio.ts'
+
+export { NewsWorkflow } from './newsPipeline.ts'
 
 function fail(status: number, error: string) {
   return Response.json({ error }, { status })
@@ -57,9 +61,15 @@ export default {
     }
     if (pathname.startsWith('/api/studio/')) return studio(request, env)
     if (request.method === 'GET') {
+      if (pathname === '/api/news') return newsList(env)
+      if (pathname.startsWith('/api/news/')) return newsStory(pathname.slice('/api/news/'.length), env)
       if (pathname === '/api/photos') return publishedPhotos(env)
       if (pathname.startsWith('/api/photos/')) return photo(pathname.slice('/api/photos/'.length), env)
     }
     return fail(404, 'Не найдено.')
+  },
+  // Расписание из wrangler.jsonc: выпуск новостей раз в день.
+  async scheduled(_controller, env) {
+    await startRun(env, 'schedule')
   },
 } satisfies ExportedHandler<Env>

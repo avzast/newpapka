@@ -1,0 +1,5 @@
+# Правила для картинок к новостям. Пишутся по-английски, добавляются к каждому промпту.
+Photorealistic festive winter photo suitable for a Christmas decoration shop blog.
+No people's faces and no recognisable real persons; people only from behind or only hands if needed.
+No logos, no brand names, no trademarks.
+No text, letters, numbers, signs or watermarks anywhere in the picture.

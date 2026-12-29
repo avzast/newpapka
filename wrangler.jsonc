@@ -26,6 +26,17 @@
 			"id": "83a4f5229fa24663994cad226397fdf8"
 		}
 	],
+	// Конвейер новостей и его расписание: каждый день в 04:00 UTC (09:00 в Астане).
+	"workflows": [
+		{
+			"name": "newpapka-news",
+			"binding": "NEWS",
+			"class_name": "NewsWorkflow"
+		}
+	],
+	"triggers": {
+		"crons": ["0 4 * * *"]
+	},
 	// Workers AI. remote: локальная разработка ходит в настоящую модель (локального симулятора нет)
 	"ai": {
 		"binding": "AI",

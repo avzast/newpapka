@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Loader2, RotateCw, Swords, Trophy } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import type { Product } from '../shared/products.ts'
-import { MAX_PROMPT, versionUrl, type PhotoVersion } from '../shared/studio.ts'
+import { MAX_PROMPT, hasSize, parseSize, versionUrl, type PhotoVersion } from '../shared/studio.ts'
 import {
   BRANCH_NAMES,
   JUDGES,
   MAX_VARIANTS,
   MIN_VARIANTS,
+  branchDone,
   countVotes,
   entryLabel,
   type Branch,
@@ -20,6 +20,7 @@ import {
   type EntryRef,
   type Tournament as TournamentRecord,
 } from '../shared/tournament.ts'
+import TournamentGraph, { Node } from './Graph.tsx'
 import { api, canvasJpeg, drawVersion, errorText, jsonBody, loadImage, shrinkSource } from './studioApi.ts'
 
 const BRANCHES: Branch[] = ['a', 'b']
@@ -73,7 +74,10 @@ type Draft = EntryRef & { promptRu: string }
 
 export default function Tournament({ password, product }: { password: string; product: Product }) {
   const [prompt, setPrompt] = useState('')
-  const [variants, setVariants] = useState(MIN_VARIANTS)
+  // Размер спрашивается один раз, и только если его нет в описании товара. null — ещё не известен.
+  const [size, setSize] = useState<number | null>(null)
+  const [sizeInput, setSizeInput] = useState('')
+  const needSize = !hasSize(product.description) && size === null
   const [cards, setCards] = useState<Draft[]>([])
   const [result, setResult] = useState<TournamentRecord | null>(null)
   const [history, setHistory] = useState<TournamentRecord[]>([])
@@ -98,6 +102,22 @@ export default function Tournament({ password, product }: { password: string; pr
       })
       .catch((cause) => setErrors([errorText(cause)]))
   }, [password, product.id])
+
+  useEffect(() => {
+    if (hasSize(product.description)) return
+    api<{ size: number | null }>(password, `size?product=${product.id}`)
+      .then((reply) => setSize(reply.size))
+      .catch((cause) => setErrors([errorText(cause)]))
+  }, [password, product.id, product.description])
+
+  function answerSize(event: FormEvent) {
+    event.preventDefault()
+    const value = parseSize(sizeInput)
+    if (!value) return
+    api<{ size: number }>(password, 'size', jsonBody({ product: product.id, size: value }))
+      .then((reply) => setSize(reply.size))
+      .catch((cause) => setErrors([errorText(cause)]))
+  }
 
   function show(tournament: TournamentRecord) {
     setResult(tournament)
@@ -155,16 +175,19 @@ export default function Tournament({ password, product }: { password: string; pr
           if (branch === 'b') ru = (await retry(() => api<{ prompt: string }>(password, 'improve', jsonBody({ product: product.id, prompt: goal })))).prompt
           let version = await retry(() => drawVersion(password, product, ru, goal))
           add(version, branch, 0)
-          for (let round = 1; round <= variants && alive.current; round++) {
+          let liked = false
+          for (let round = 1; !branchDone(round - 1, liked) && alive.current; round++) {
             const previous = version
-            const { problem, line } = await retry(async () => {
+            const { good, problem, line } = await retry(async () => {
               const form = new FormData()
               form.append('product', product.id)
               form.append('versionId', previous.id)
               form.append('image', await shrinkSource(product), 'source.jpg')
-              return api<{ problem: string; line: string }>(password, 'revise', { method: 'POST', body: form })
+              return api<{ good: boolean; problem: string; line: string }>(password, 'revise', { method: 'POST', body: form })
             })
-            ru = `${ru}\n${line}`
+            liked = good
+            if (branchDone(round - 1, liked)) break
+            if (line) ru = `${ru}\n${line}`
             if (ru.length > MAX_PROMPT) throw new Error('промпт стал слишком длинным.')
             version = await retry(() => drawVersion(password, product, ru, goal))
             add(version, branch, round, problem)
@@ -189,6 +212,17 @@ export default function Tournament({ password, product }: { password: string; pr
 
   return (
     <div className="flex flex-col gap-5 pt-3">
+      {needSize && (
+        <form onSubmit={answerSize} className="flex max-w-2xl flex-col gap-2 rounded-xl border p-4">
+          <Label htmlFor="size">Один вопрос: какой настоящий размер товара «{product.name}», в сантиметрах?</Label>
+          <div className="flex gap-2">
+            <Input id="size" type="number" inputMode="numeric" min={1} max={1000} className="h-10 w-32" value={sizeInput} onChange={(event) => setSizeInput(event.target.value)} />
+            <Button type="submit" className="h-10" disabled={!parseSize(sizeInput)}>
+              Ответить
+            </Button>
+          </div>
+        </form>
+      )}
       <form onSubmit={start} className="flex max-w-2xl flex-col gap-3">
         <Label htmlFor="tournament-prompt">Что сделать с фото (по-русски)</Label>
         <Textarea
@@ -199,21 +233,11 @@ export default function Tournament({ password, product }: { password: string; pr
           value={prompt}
           onChange={(event) => setPrompt(event.target.value)}
         />
-        <div className="flex flex-wrap items-center gap-3">
-          <Label htmlFor="variants">Вариантов в каждой ветке после первой картинки</Label>
-          <select
-            id="variants"
-            value={variants}
-            onChange={(event) => setVariants(Number(event.target.value))}
-            className="h-10 rounded-lg border border-input bg-background px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm"
-          >
-            {Array.from({ length: MAX_VARIANTS - MIN_VARIANTS + 1 }, (_, i) => MIN_VARIANTS + i).map((value) => (
-              <option key={value}>{value}</option>
-            ))}
-          </select>
-        </div>
-        <Button type="submit" className="h-11" disabled={!prompt.trim() || status !== ''}>
-          <Swords /> Начать турнир · {2 * (variants + 1)} картинок
+        <p className="text-sm text-muted-foreground">
+          Каждая ветка сама решает, когда остановиться: от {MIN_VARIANTS} до {MAX_VARIANTS} новых вариантов, пока модели не понравится картинка.
+        </p>
+        <Button type="submit" className="h-11" disabled={!prompt.trim() || status !== '' || needSize}>
+          <Swords /> Начать турнир
         </Button>
         {status && (
           <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
@@ -238,62 +262,56 @@ export default function Tournament({ password, product }: { password: string; pr
         )}
       </form>
 
-      {result && tally && (
-        <Card aria-live="polite">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Trophy className="size-5" />
-              {winner ? `Победитель: ${name(winner)}` : tally.leaders.length ? `Ничья: ${tally.leaders.map(entryLabel).join(', ')}` : 'Никто не проголосовал'}
-            </CardTitle>
-            {score && <CardDescription>Счёт голосов: {score}</CardDescription>}
-          </CardHeader>
-          <CardContent className="flex flex-col gap-3 text-sm">
-            {result.votes.map((vote) => {
-              const choice = byId(vote.winner)
-              return (
-                <div key={vote.model}>
-                  <p className="font-medium">
-                    {JUDGES.find((judge) => judge.model === vote.model)?.name ?? vote.model}: {choice ? `за ${entryLabel(choice)}` : 'без голоса'}
-                  </p>
-                  <p className="text-muted-foreground">{vote.reason}</p>
-                </div>
-              )
-            })}
-            <Button variant="outline" className="h-10 self-start" disabled={status !== ''} onClick={() => run(() => sendVotes(result.entries, result.goalRu, result.id))}>
-              <RotateCw /> Проголосовать ещё раз
-            </Button>
-          </CardContent>
-        </Card>
-      )}
-
       {cards.length > 0 && (
-        <div className="grid items-start gap-5 md:grid-cols-2">
-          {BRANCHES.map((branch) => (
-            <section key={branch} aria-label={`Ветка ${BRANCH_NAMES[branch]}`} className="flex flex-col gap-3">
-              <h2 className="text-lg font-semibold">Ветка {BRANCH_NAMES[branch]}</h2>
-              {cards
-                .filter((card) => card.branch === branch)
-                .sort((a, b) => a.round - b.round)
-                .map((card) => {
-                  const votes = tally?.counts.get(card.versionId) ?? 0
-                  return (
-                    <Card key={card.versionId} className="overflow-hidden pt-0">
-                      <img src={versionUrl(card.versionId)} alt={`Вариант ${entryLabel(card)}`} loading="lazy" className="aspect-square w-full object-cover" />
-                      <CardHeader>
-                        <CardTitle className="flex flex-wrap items-center gap-2">
-                          {entryLabel(card)}
-                          {winner?.versionId === card.versionId && <Badge>Победитель</Badge>}
-                          {votes > 0 && <Badge variant="secondary">Голосов: {votes}</Badge>}
-                        </CardTitle>
-                        {card.problem && <CardDescription>Что было не так: {card.problem}</CardDescription>}
-                        <CardDescription className="break-words whitespace-pre-line text-foreground">{card.promptRu}</CardDescription>
-                      </CardHeader>
-                    </Card>
-                  )
-                })}
-            </section>
-          ))}
-        </div>
+        <TournamentGraph
+          start={
+            <Node title="Исходное фото">
+              <img src={`${product.image}-800.webp`} alt={`Исходное фото: ${product.name}`} className="mt-2 aspect-square w-full rounded-lg object-cover" />
+              {size !== null && <p className="mt-2 text-muted-foreground">Настоящий размер: {size} см</p>}
+            </Node>
+          }
+          branches={BRANCHES.map((branch) => ({
+            title: `Ветка ${BRANCH_NAMES[branch]}`,
+            images: cards
+              .filter((card) => card.branch === branch)
+              .sort((a, b) => a.round - b.round)
+              .map((card, i, list) => ({
+                id: card.versionId,
+                label: entryLabel(card),
+                alt: `Вариант ${entryLabel(card)}`,
+                winner: winner?.versionId === card.versionId,
+                votes: tally?.counts.get(card.versionId) ?? 0,
+                // Дописанное на этом шаге — то, чего не было в предыдущем промпте.
+                edge: i ? card.promptRu.slice(list[i - 1].promptRu.length).trim() || 'тот же промпт' : undefined,
+                problem: card.problem,
+                prompt: card.promptRu,
+              })),
+          }))}
+          result={
+            result &&
+            tally && (
+              <Node title={<span className="flex items-center gap-2"><Trophy className="size-5" />{winner ? `Победитель: ${name(winner)}` : tally.leaders.length ? `Ничья: ${tally.leaders.map(entryLabel).join(', ')}` : 'Никто не проголосовал'}</span>}>
+                <div className="mt-2 flex flex-col gap-3" aria-live="polite">
+                  {score && <p className="text-muted-foreground">Счёт голосов: {score}</p>}
+                  {result.votes.map((vote) => {
+                    const choice = byId(vote.winner)
+                    return (
+                      <div key={vote.model}>
+                        <p className="font-medium">
+                          {JUDGES.find((judge) => judge.model === vote.model)?.name ?? vote.model}: {choice ? `за ${entryLabel(choice)}` : 'без голоса'}
+                        </p>
+                        <p className="text-muted-foreground">{vote.reason}</p>
+                      </div>
+                    )
+                  })}
+                  <Button variant="outline" className="h-10 self-start" disabled={status !== ''} onClick={() => run(() => sendVotes(result.entries, result.goalRu, result.id))}>
+                    <RotateCw /> Проголосовать ещё раз
+                  </Button>
+                </div>
+              </Node>
+            )
+          }
+        />
       )}
     </div>
   )

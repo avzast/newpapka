@@ -1,6 +1,6 @@
 import { findProduct } from '../shared/products.ts'
 import { CHECK_MODEL, MAX_PROMPT, imageType, validatePrompt, type PhotoVersion } from '../shared/studio.ts'
-import { JUDGES, parseEntries, parseVote, type Entry, type Tournament, type Vote } from '../shared/tournament.ts'
+import { JUDGES, meaningful, parseEntries, parseVote, type Entry, type Tournament, type Vote } from '../shared/tournament.ts'
 import { MAX_INPUT_BYTES, UUID, ask, dataUrl, fail, imageKey, readJson, versionPrefix } from './studioCommon.ts'
 
 /** Коллаж из всех картинок турнира крупнее одного фото. */
@@ -61,7 +61,7 @@ export async function revise(request: Request, env: Env) {
       {
         role: 'system',
         content:
-          'Ты дорабатываешь промпт для модели, которая редактирует фото товара. Тебе дают исходное фото, картинку по нынешнему промпту и просьбу владельца. Найди на картинке самый заметный недостаток: товар изменил цвет или форму, плохо виден, не того размера, есть лишнее, просьба выполнена не полностью. Если грубых ошибок нет, назови, что сильнее всего улучшит фото товара. Напиши одну короткую строку по-русски, которую надо дописать к промпту. Не отменяй и не ослабляй ничего из просьбы владельца. Ответь JSON вида {"problem":"что не так","line":"строка для промпта"}.',
+          'Ты дорабатываешь промпт для модели, которая редактирует фото товара. Тебе дают исходное фото, картинку по нынешнему промпту и просьбу владельца. Найди на картинке самый заметный недостаток: товар изменил цвет или форму, плохо виден, не того размера, есть лишнее, просьба выполнена не полностью. Если грубых ошибок нет, назови, что сильнее всего улучшит фото товара. Напиши одну короткую строку по-русски, которую надо дописать к промпту. Не отменяй и не ослабляй ничего из просьбы владельца. good — true, только если фото уже можно ставить в магазин: товар того же цвета и формы, правдоподобного размера, хорошо виден, просьба выполнена полностью. Ответь JSON вида {"good":false,"problem":"что не так","line":"строка для промпта"}.',
       },
       {
         role: 'user',
@@ -78,23 +78,25 @@ export async function revise(request: Request, env: Env) {
       type: 'json_schema',
       json_schema: {
         name: 'revision',
-        schema: { type: 'object', properties: { problem: { type: 'string' }, line: { type: 'string' } }, required: ['problem', 'line'] },
+        schema: { type: 'object', properties: { good: { type: 'boolean' }, problem: { type: 'string' }, line: { type: 'string' } }, required: ['good', 'problem', 'line'] },
       },
     },
     max_tokens: 500,
     temperature: 0.3,
     ...gemma,
   })
-  let reply: { problem?: unknown; line?: unknown } = {}
+  let reply: { good?: unknown; problem?: unknown; line?: unknown } = {}
   try {
     reply = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1))
   } catch {
     // Пустой reply ниже превратится в понятную ошибку.
   }
-  const line = typeof reply.line === 'string' ? reply.line.replace(/\s+/g, ' ').trim().slice(0, 200) : ''
-  const problem = typeof reply.problem === 'string' ? reply.problem.trim().slice(0, 300) : ''
-  if (!line || !problem) return fail(502, 'Модель ответила не по форме. Попробуйте ещё раз.')
-  return Response.json({ problem, line })
+  const good = reply.good === true
+  // Картинка понравилась: дописывать нечего.
+  const line = good ? '' : meaningful(reply.line, 200)
+  const problem = good ? '' : meaningful(reply.problem, 300)
+  if (!good && !line) return fail(502, 'Модель ответила не по форме. Попробуйте ещё раз.')
+  return Response.json({ good, problem, line })
 }
 
 /** Один судья. Ошибка одной модели не срывает турнир. */

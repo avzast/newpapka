@@ -33,11 +33,20 @@ export type VersionsReply = { versions: PhotoVersion[]; published: string | null
 export type PublishedPhotos = Record<string, string>
 
 /** Настоящий размер из описания товара («8 см», «8 метров») — по-английски, для модели картинок. */
-export function sizeRule(description: string): string {
+export function sizeRule(description: string, asked?: number): string {
   const centimetres = description.match(/(\d+)\s*см/)
   const metres = description.match(/(\d+)\s*метр/)
-  const size = centimetres ? `The product is really ${centimetres[1]} cm in size.` : metres ? `The product is really ${metres[1]} metres long.` : ''
+  const size = centimetres ? `The product is really ${centimetres[1]} cm in size.` : metres ? `The product is really ${metres[1]} metres long.` : asked ? `The product is really ${asked} cm in size.` : ''
   return `${size} Show it at its true real-life scale compared with furniture, people and other objects.`.trim()
+}
+
+/** Есть ли в описании товара настоящий размер; если нет, турнир спрашивает его у владельца. */
+export const hasSize = (description: string) => /\d+\s*(см|метр)/.test(description)
+
+/** Размер от владельца, в сантиметрах. */
+export function parseSize(value: unknown): number | null {
+  const size = Number(value)
+  return Number.isInteger(size) && size >= 1 && size <= 1000 ? size : null
 }
 
 export const versionUrl = (id: string) => `/api/photos/${id}`

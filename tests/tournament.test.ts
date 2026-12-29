@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { countVotes, parseEntries, parseVote, type Entry } from '../shared/tournament.ts'
+import { countVotes, meaningful, parseEntries, parseVote, type Entry } from '../shared/tournament.ts'
 
 test('голос: номер и объяснение достаются из ответа с лишним текстом', () => {
   assert.deepEqual(parseVote('Sure!\n```json\n{"winner": 3, "reason": "The bell is \\"golden\\"."}\n```', 6), { winner: 3, reason: 'The bell is "golden".' })
@@ -25,4 +25,10 @@ test('подсчёт: победитель, ничья и неответивша
   assert.deepEqual(leaders('x', 'y', 'y'), ['y'])
   assert.deepEqual(leaders('x', 'y', 'z'), ['x', 'y', 'z'])
   assert.deepEqual(leaders(null, null, null), [])
+})
+
+test('замечание модели: «нет» не дописывается в промпт', () => {
+  assert.equal(meaningful('Нет.', 100), '')
+  assert.equal(meaningful(undefined, 100), '')
+  assert.equal(meaningful('нет красной ленты', 100), 'нет красной ленты')
 })

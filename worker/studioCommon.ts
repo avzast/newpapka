@@ -7,6 +7,7 @@ export function fail(status: number, error: string) {
 
 export const imageKey = (id: string) => `image:${id}`
 export const versionPrefix = (productId: string) => `version:${productId}:`
+export const sizeKey = (productId: string) => `size:${productId}`
 export const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 
 export async function readJson(request: Request): Promise<Record<string, unknown> | null> {

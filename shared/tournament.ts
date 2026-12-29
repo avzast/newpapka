@@ -6,7 +6,7 @@ export const JUDGES = [
   { model: '@cf/meta/llama-3.2-11b-vision-instruct', name: 'Llama 3.2 Vision' },
 ] as const
 
-/** Сколько новых вариантов в каждой ветке после стартовой картинки. */
+/** Сколько новых вариантов в ветке после стартовой картинки: ветка останавливается сама. */
 export const MIN_VARIANTS = 2
 export const MAX_VARIANTS = 4
 
@@ -22,6 +22,15 @@ export type Entry = EntryRef & { promptRu: string; promptEn: string }
 export type Vote = { model: string; winner: string | null; reason: string }
 
 export type Tournament = { id: string; createdAt: string; goalRu: string; entries: Entry[]; votes: Vote[] }
+
+/** Ветка останавливается, когда модели нравится картинка, но не раньше MIN_VARIANTS и не позже MAX_VARIANTS. */
+export const branchDone = (round: number, liked: boolean) => round >= MAX_VARIANTS || (round >= MIN_VARIANTS && liked)
+
+/** Замечание или строка от модели. «Нет», «-» и пустое значат, что дописывать нечего. */
+export function meaningful(value: unknown, max: number): string {
+  const text = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : ''
+  return /^(нет|no|none|n\/a|ничего|не требуется|-|—)?[.!]?$/i.test(text) ? '' : text.slice(0, max)
+}
 
 export const entryLabel = (entry: EntryRef) => `${entry.branch === 'a' ? 'А' : 'Б'}${entry.round + 1}`
 

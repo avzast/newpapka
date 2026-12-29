@@ -5,13 +5,15 @@ import App from './App.tsx'
 
 // Фотостудия — отдельная страница /studio, покупателям её код не загружается.
 const Studio = lazy(() => import('./Studio.tsx'))
-const isStudio = location.pathname.replace(/\/$/, '') === '/studio'
+const News = lazy(() => import('./News.tsx'))
+const path = location.pathname.replace(/\/$/, '')
+const Page = path === '/studio' ? Studio : path === '/news' || path.startsWith('/news/') ? News : null
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {isStudio ? (
+    {Page ? (
       <Suspense fallback={null}>
-        <Studio />
+        <Page />
       </Suspense>
     ) : (
       <App />

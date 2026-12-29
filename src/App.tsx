@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { ArrowRight, Bot, Gift, Moon, Plus, ShoppingBag, Sparkles, Sun, Truck, TreePine, Wallet } from 'lucide-react'
+import { ArrowRight, Bot, Gift, Moon, Plus, ShoppingBag, Sparkles, Sun, Truck, Newspaper, TreePine, Wallet } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
@@ -73,6 +73,10 @@ function App() {
               Почему мы
             </Button>
           </nav>
+          <Button variant="outline" className="h-10 px-3" nativeButton={false} render={<a href="/news" aria-label="Новости" />}>
+            <Newspaper />
+            <span className="hidden sm:inline">Новости</span>
+          </Button>
           <Button variant="outline" className="h-10 px-3" onClick={openAssistant} aria-label="Консультант">
             <Bot />
             <span className="hidden min-[400px]:inline">Консультант</span>
